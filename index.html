@@ -446,7 +446,7 @@
 <body class="h-screen w-screen flex flex-col justify-between bg-[#0a0c10]">
 
   <!-- ================= 頂部狀態列 (Top Status Bar) ================= -->
-  <header class="h-14 px-5 bg-[#0f1219] border-b border-slate-800/80 flex items-center justify-between shrink-0 z-20">
+  <header style="display:none" class="h-14 px-5 bg-[#0f1219] border-b border-slate-800/80 flex items-center justify-between shrink-0 z-20">
     <!-- 左側：品牌識別與 GPS/連線狀態 -->
     <div class="flex items-center gap-4">
       <div class="flex items-center gap-2.5">
@@ -499,10 +499,10 @@
   </header>
 
   <!-- ================= 主分割畫面區 (Split Screen: Left 60% / Right 40%) ================= -->
-  <main id="split-main" class="flex-1 flex flex-row overflow-hidden p-3 relative">
+  <main id="split-main" class="flex-1 flex flex-row overflow-hidden relative">
 
     <!-- 左側面板 (60%): Google Maps 路線預覽與導航啟動 -->
-    <section id="map-panel" style="width:60%" class="h-full shrink-0 bg-[#131720] rounded-2xl border border-slate-800/90 relative overflow-hidden flex flex-col shadow-2xl">
+    <section id="map-panel" style="display:none" class="h-full shrink-0 bg-[#131720] rounded-2xl border border-slate-800/90 relative overflow-hidden flex flex-col shadow-2xl">
       <button type="button" onclick="togglePanel('map',false)" title="關閉地圖" class="knob-focusable absolute top-16 right-3 z-20 w-8 h-8 rounded-lg bg-slate-900/90 hover:bg-slate-700 border border-slate-700 text-slate-300 text-sm">✕</button>
       
       <!-- 頂部浮動搜尋列 -->
@@ -568,10 +568,10 @@
       </div>
     </section>
 
-    <div id="split-divider" title="拖曳調整寬度（雙擊回復 60/40）" class="shrink-0 w-3 mx-1 cursor-col-resize flex items-center justify-center touch-none select-none"><div class="w-1.5 h-24 rounded-full bg-slate-600 hover:bg-sky-400"></div></div>
+    <div id="split-divider" title="拖曳調整寬度（雙擊回復 60/40）" class="shrink-0 w-3 mx-1 cursor-col-resize flex items-center justify-center touch-none select-none" style="display:none"><div class="w-1.5 h-24 rounded-full bg-slate-600 hover:bg-sky-400"></div></div>
 
     <!-- 右側面板: YouTube 車用影音播放器 -->
-    <section id="yt-panel" class="flex-1 min-w-0 h-full bg-black rounded-2xl border border-slate-800/90 overflow-hidden shadow-2xl relative">
+    <section id="yt-panel" class="flex-1 min-w-0 h-full overflow-hidden relative">
 
 <div class="app">
 
@@ -735,7 +735,7 @@
 
     </section>
 
-    <button id="reopen-map" type="button" onclick="togglePanel('map',true)" class="knob-focusable hidden absolute left-4 bottom-4 z-30 px-4 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-sm font-bold shadow-xl">🗺 開啟地圖</button>
+    <button id="reopen-map" style="display:none!important" type="button" onclick="togglePanel('map',true)" class="knob-focusable hidden absolute left-4 bottom-4 z-30 px-4 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-sm font-bold shadow-xl">🗺 開啟地圖</button>
     <button id="reopen-yt" type="button" onclick="togglePanel('yt',true)" class="knob-focusable hidden absolute right-4 bottom-4 z-30 px-4 py-2.5 rounded-xl bg-[#c8102e] hover:bg-[#a60d26] text-white text-sm font-bold shadow-xl">▶ 開啟 YouTube</button>
   </main>
 
