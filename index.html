@@ -1786,8 +1786,14 @@ body.panel-open #yt-panel .panel{display:flex}
     try{
       if(item.type === "playlist"){
         pendingPlaylistStartId = item.startVideoId || null;
-        var opts = { listType: "playlist", list: item.id };
-        if(autoplay) player.loadPlaylist(opts); else player.cuePlaylist(opts);
+        var frame = document.querySelector("#playerShell iframe");
+        if(frame){
+          frame.src = "https://www.youtube.com/embed/videoseries?list=" + encodeURIComponent(item.id) +
+            "&autoplay=" + (autoplay ? 1 : 0) + "&rel=0&playsinline=1&enablejsapi=1&origin=" + encodeURIComponent(location.origin);
+        }else{
+          var opts = { listType: "playlist", list: item.id };
+          if(autoplay) player.loadPlaylist(opts); else player.cuePlaylist(opts);
+        }
         if(player.setLoop) player.setLoop(state.loop);
       }else{
         pendingPlaylistStartId = null;
