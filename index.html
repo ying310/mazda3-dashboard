@@ -769,7 +769,6 @@
   </div>
 
   <!-- 載入 YouTube IFrame Player API -->
-  <script src="https://www.youtube.com/iframe_api"></script>
 
   <script>
     /* =====================================================================
@@ -1129,7 +1128,7 @@
     let ytPlayer = null;
     let isPlaying = false;
 
-    window.onYouTubeIframeAPIReady = function () {
+    window.__oldDashboardYTReady = function () {
       if (!document.getElementById('yt-player-mount')) return;
       const initialTrack = playlists[0].tracks[0];
       ytPlayer = new YT.Player('yt-player-mount', {
@@ -1774,7 +1773,7 @@
     try{
       if(item.type === "playlist"){
         pendingPlaylistStartId = item.startVideoId || null;
-        var opts = { listType: "playlist", list: item.id, index: 0, startSeconds: 0 };
+        var opts = { listType: "playlist", list: item.id };
         if(autoplay) player.loadPlaylist(opts); else player.cuePlaylist(opts);
         if(player.setLoop) player.setLoop(state.loop);
       }else{
