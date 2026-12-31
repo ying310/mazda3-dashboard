@@ -453,6 +453,7 @@
         showToast('請先輸入有效的 Google Maps API Key');
         return;
       }
+      localStorage.setItem('mazda3-gmaps-api-key', key);
       toggleApiModal(false);
       showToast('正在載入 Google Maps JS SDK...');
 
@@ -632,9 +633,24 @@
       showToast('已載入自訂 YouTube 影片');
     }
 
-    // 啟動模擬地圖動畫
+    function clearGoogleMapsKey() {
+      localStorage.removeItem('mazda3-gmaps-api-key');
+      document.getElementById('gmaps-api-key-input').value = '';
+      showToast('已清除儲存的 Google Maps API Key，重新整理後回到模擬地圖');
+    }
+
+    // 啟動模擬地圖動畫；若 localStorage 有存過 Google Maps Key 就自動載入真實地圖
     window.addEventListener('load', () => {
       drawSimulatedMap();
+      const savedKey = localStorage.getItem('mazda3-gmaps-api-key');
+      if (savedKey) {
+        document.getElementById('gmaps-api-key-input').value = savedKey;
+        const script = document.createElement('script');
+        script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(savedKey)}&callback=initRealGoogleMap`;
+        script.async = true;
+        script.onerror = () => showToast('已儲存的 Google Maps Key 載入失敗，請檢查 Key 是否正確');
+        document.head.appendChild(script);
+      }
     });
   </script>
 
