@@ -116,10 +116,11 @@
   </header>
 
   <!-- ================= 主分割畫面區 (Split Screen: Left 60% / Right 40%) ================= -->
-  <main class="flex-1 flex flex-col lg:flex-row overflow-hidden p-3 gap-3">
+  <main id="split-main" class="flex-1 flex flex-row overflow-hidden p-3 relative">
 
     <!-- 左側面板 (60%): Google Maps 路線預覽與導航啟動 -->
-    <section class="w-full lg:w-[60%] h-[52%] lg:h-full bg-[#131720] rounded-2xl border border-slate-800/90 relative overflow-hidden flex flex-col shadow-2xl">
+    <section id="map-panel" style="width:60%" class="h-full shrink-0 bg-[#131720] rounded-2xl border border-slate-800/90 relative overflow-hidden flex flex-col shadow-2xl">
+      <button type="button" onclick="togglePanel('map',false)" title="關閉地圖" class="knob-focusable absolute top-16 right-3 z-20 w-8 h-8 rounded-lg bg-slate-900/90 hover:bg-slate-700 border border-slate-700 text-slate-300 text-sm">✕</button>
       
       <!-- 頂部浮動搜尋列 -->
       <div class="absolute top-3 left-3 right-3 z-10 flex flex-wrap sm:flex-nowrap items-center gap-2">
@@ -184,8 +185,11 @@
       </div>
     </section>
 
-    <!-- 右側面板 (40%): YouTube 車用影音播放器 -->
-    <section class="w-full lg:w-[40%] h-[48%] lg:h-full bg-[#131720] rounded-2xl border border-slate-800/90 p-3.5 flex flex-col justify-between shadow-2xl">
+    <div id="split-divider" title="拖曳調整寬度（雙擊回復 60/40）" class="shrink-0 w-3 mx-1 cursor-col-resize flex items-center justify-center touch-none select-none"><div class="w-1.5 h-24 rounded-full bg-slate-600 hover:bg-sky-400"></div></div>
+
+    <!-- 右側面板: YouTube 車用影音播放器 -->
+    <section id="yt-panel" class="flex-1 min-w-0 h-full bg-[#131720] rounded-2xl border border-slate-800/90 p-3.5 flex flex-col justify-between shadow-2xl relative">
+      <button type="button" onclick="togglePanel('yt',false)" title="關閉 YouTube" class="knob-focusable absolute top-2 right-2 z-20 w-8 h-8 rounded-lg bg-slate-900/90 hover:bg-slate-700 border border-slate-700 text-slate-300 text-sm">✕</button>
       
       <!-- 播放清單快速切換列 -->
       <div class="flex items-center justify-between gap-2 pb-2.5 border-b border-slate-800/80">
@@ -266,6 +270,8 @@
       </div>
     </section>
 
+    <button id="reopen-map" type="button" onclick="togglePanel('map',true)" class="knob-focusable hidden absolute left-4 bottom-4 z-30 px-4 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-sm font-bold shadow-xl">🗺 開啟地圖</button>
+    <button id="reopen-yt" type="button" onclick="togglePanel('yt',true)" class="knob-focusable hidden absolute right-4 bottom-4 z-30 px-4 py-2.5 rounded-xl bg-[#c8102e] hover:bg-[#a60d26] text-white text-sm font-bold shadow-xl">▶ 開啟 YouTube</button>
   </main>
 
   <!-- ================= Google Maps API Key 設定彈窗 ================= -->
@@ -706,6 +712,40 @@
     window.addEventListener('load', () => {
       drawSimulatedMap();
     });
+  </script>
+
+  <script>
+    // 水平分割：拖曳調整寬度 + 關閉/開啟面板
+    (function(){
+      const main=document.getElementById('split-main'), map=document.getElementById('map-panel'),
+            yt=document.getElementById('yt-panel'), div=document.getElementById('split-divider');
+      const saved=parseFloat(localStorage.getItem('mazda3-split-ratio'));
+      if(saved>=20&&saved<=80) map.style.width=saved+'%';
+      let dragging=false;
+      function setRatio(clientX){
+        const r=main.getBoundingClientRect();
+        let pct=(clientX-r.left)/r.width*100;
+        pct=Math.max(20,Math.min(80,pct));
+        map.style.width=pct+'%';
+        localStorage.setItem('mazda3-split-ratio',pct.toFixed(1));
+        window.dispatchEvent(new Event('resize'));
+      }
+      div.addEventListener('pointerdown',e=>{dragging=true;div.setPointerCapture(e.pointerId);e.preventDefault();});
+      div.addEventListener('pointermove',e=>{if(dragging) setRatio(e.clientX);});
+      div.addEventListener('pointerup',()=>{dragging=false;});
+      div.addEventListener('dblclick',()=>{map.style.width='60%';localStorage.setItem('mazda3-split-ratio','60');window.dispatchEvent(new Event('resize'));});
+      window.togglePanel=function(which,show){
+        const panel=which==='map'?map:yt, btn=document.getElementById('reopen-'+which);
+        panel.style.display=show?'':'none';
+        btn.classList.toggle('hidden',show);
+        // 只剩一邊時隱藏分隔條，另一邊吃滿
+        const both=map.style.display!=='none'&&yt.style.display!=='none';
+        div.style.display=both?'':'none';
+        if(!both){ if(map.style.display!=='none') map.style.width='100%'; }
+        else { const s=parseFloat(localStorage.getItem('mazda3-split-ratio')); map.style.width=((s>=20&&s<=80)?s:60)+'%'; }
+        window.dispatchEvent(new Event('resize'));
+      };
+    })();
   </script>
 </body>
 </html>
