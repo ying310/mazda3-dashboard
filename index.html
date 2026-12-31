@@ -485,11 +485,7 @@
         title: '目的地'
       });
 
-      directionsService = new google.maps.DirectionsService();
-      directionsRenderer = new google.maps.DirectionsRenderer({
-        map: realGoogleMap, suppressMarkers: false,
-        polylineOptions: { strokeColor: '#38bdf8', strokeWeight: 6, strokeOpacity: 0.95 }
-      });
+      // 路線改用新版 Routes API（Route.computeRoutes），不再用 legacy Directions API
       // 目的地自動完成（Places API）
       if (google.maps.places) {
         const ac = new google.maps.places.Autocomplete(document.getElementById('dest-input'),
@@ -514,28 +510,50 @@
       showToast('已成功切換為即時 Google Maps！輸入目的地按「規劃」即可畫路線');
     };
 
-    let directionsService = null, directionsRenderer = null, myPosition = null, myMarker = null;
+    let routePolylines = [], myPosition = null, myMarker = null;
 
-    // 規劃駕車路線：起點用目前定位，沒有定位就用桃園蘆竹住家附近
-    function planRoute(destination, label) {
-      if (!directionsService) { showToast('Google Maps 尚未載入完成'); return; }
+    // 規劃駕車路線（Routes API）：起點用目前定位，沒有定位就用桃園蘆竹住家附近
+    async function planRoute(destination, label) {
+      if (!window.google || !realGoogleMap) { showToast('Google Maps 尚未載入完成'); return; }
       const origin = myPosition || { lat: 25.055, lng: 121.295 };
-      directionsService.route({
-        origin, destination, travelMode: google.maps.TravelMode.DRIVING,
-        drivingOptions: { departureTime: new Date(), trafficModel: 'bestguess' }
-      }, (result, status) => {
-        if (status !== 'OK') { showToast('路線規劃失敗：' + status + '（請確認已啟用 Directions API）'); return; }
-        directionsRenderer.setDirections(result);
-        const leg = result.routes[0].legs[0];
+      try {
+        const { Route } = await google.maps.importLibrary('routes');
+        const { routes } = await Route.computeRoutes({
+          origin, destination, travelMode: 'DRIVING',
+          routingPreference: 'TRAFFIC_AWARE',
+          fields: ['path', 'distanceMeters', 'durationMillis', 'legs', 'viewport', 'localizedValues']
+        });
+        if (!routes || !routes.length) { showToast('找不到路線'); return; }
+        const route = routes[0];
+        routePolylines.forEach(pl => pl.setMap(null));
+        routePolylines = route.createPolylines({
+          polylineOptions: { strokeColor: '#38bdf8', strokeWeight: 6, strokeOpacity: 0.95 }
+        });
+        routePolylines.forEach(pl => pl.setMap(realGoogleMap));
+        if (route.viewport) realGoogleMap.fitBounds(route.viewport);
+        const km = (route.distanceMeters / 1000).toFixed(1) + ' 公里';
+        const mins = Math.round(route.durationMillis / 60000);
+        const eta = mins >= 60 ? Math.floor(mins/60) + ' 小時 ' + (mins%60) + ' 分' : mins + ' 分鐘';
         document.getElementById('hud-dest-name').textContent = label;
-        document.getElementById('hud-distance').textContent = leg.distance.text;
-        const dur = leg.duration_in_traffic || leg.duration;
-        document.getElementById('hud-eta').textContent = dur.text;
-        if (leg.steps && leg.steps[0]) {
-          const tmp = document.createElement('div');
-          tmp.innerHTML = leg.steps[0].instructions;
-          document.getElementById('hud-instruction').textContent = tmp.textContent;
+        document.getElementById('hud-distance').textContent = km;
+        document.getElementById('hud-eta').textContent = eta;
+        const step = route.legs && route.legs[0] && route.legs[0].steps && route.legs[0].steps[0];
+        if (step && step.navigationInstruction && step.navigationInstruction.instructions) {
+          document.getElementById('hud-instruction').textContent = step.navigationInstruction.instructions;
         }
+        const end = route.legs && route.legs[0] && route.legs[0].endLocation;
+        if (end) {
+          const lat = typeof end.lat === 'function' ? end.lat() : end.lat;
+          const lng = typeof end.lng === 'function' ? end.lng() : end.lng;
+          document.getElementById('external-nav-btn').href =
+            'https://www.google.com/maps/dir/?api=1&destination=' +
+            encodeURIComponent(lat + ',' + lng) + '&travelmode=driving&dir_action=navigate';
+        }
+        showToast('已規劃路線：' + km + '，約 ' + eta);
+      } catch (e) {
+        showToast('路線規劃失敗：' + (e && e.message ? e.message : e) + '（請確認已啟用 Routes API）');
+      }
+    }
         document.getElementById('external-nav-btn').href =
           'https://www.google.com/maps/dir/?api=1&destination=' +
           encodeURIComponent(leg.end_location.lat() + ',' + leg.end_location.lng()) +
