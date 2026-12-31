@@ -1,0 +1,711 @@
+<!DOCTYPE html>
+<html lang="zh-Hant" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Mazda Connect 寬螢幕擴充介面 — 導航與影音</title>
+  <!-- 載入 Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- 載入 Google Fonts: Inter 與 Noto Sans TC -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+  
+  <style>
+    /* Mazda 魂動美學深色系與旋鈕焦點樣式 */
+    :root {
+      --bg-base: #0a0c10;
+      --bg-panel: #131720;
+      --bg-elevated: #1c222e;
+      --accent-crimson: #c8102e; /* Mazda 魂動紅點綴 */
+      --accent-cyan: #38bdf8;
+      --focus-ring: #f8fafc;
+    }
+
+    body {
+      font-family: 'Inter', 'Noto Sans TC', sans-serif;
+      background-color: var(--bg-base);
+      color: #f1f5f9;
+      overflow: hidden; /* 車機滿版無捲軸 */
+      user-select: none;
+    }
+
+    /* 模擬 Mazda 中控旋鈕 (Commander Knob) 移動時的清晰高對比外框 */
+    .knob-focusable:focus-visible,
+    .knob-focusable.knob-active {
+      outline: 3px solid var(--focus-ring) !important;
+      outline-offset: 2px;
+      box-shadow: 0 0 18px rgba(248, 250, 252, 0.45);
+      transform: translateY(-1px);
+      transition: all 0.15s ease;
+    }
+
+    /* 隱藏捲軸但保留橫向滑動能力 */
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+
+    /* 模擬地圖呼吸燈定位點 */
+    @keyframes pulse-ring {
+      0% { transform: scale(0.85); opacity: 0.9; }
+      70% { transform: scale(1.9); opacity: 0; }
+      100% { transform: scale(1.9); opacity: 0; }
+    }
+    .gps-pulse {
+      animation: pulse-ring 2.2s cubic-bezier(0.24, 0, 0.38, 1) infinite;
+    }
+  </style>
+</head>
+<body class="h-screen w-screen flex flex-col justify-between bg-[#0a0c10]">
+
+  <!-- ================= 頂部狀態列 (Top Status Bar) ================= -->
+  <header class="h-14 px-5 bg-[#0f1219] border-b border-slate-800/80 flex items-center justify-between shrink-0 z-20">
+    <!-- 左側：品牌識別與 GPS/連線狀態 -->
+    <div class="flex items-center gap-4">
+      <div class="flex items-center gap-2.5">
+        <span class="w-2.5 h-6 rounded-full bg-[#c8102e] inline-block shadow-[0_0_10px_#c8102e]"></span>
+        <span class="font-bold tracking-wider text-base text-slate-100">MAZDA <span class="text-slate-400 font-normal text-sm">DRIVE HUB</span></span>
+      </div>
+
+      <div class="h-4 w-[1px] bg-slate-700 hidden sm:block"></div>
+
+      <!-- GPS 與網路訊號狀態 -->
+      <div class="hidden md:flex items-center gap-3 text-xs text-slate-300 bg-slate-800/60 px-3 py-1.5 rounded-full border border-slate-700/60">
+        <span class="flex items-center gap-1.5">
+          <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+          <span id="gps-status-text">GPS 已定位 (桃園蘆竹)</span>
+        </span>
+        <span class="text-slate-600">|</span>
+        <span>5G 熱點連線中</span>
+      </div>
+    </div>
+
+    <!-- 中間：快速導航預設捷徑 (旋鈕可直接切換) -->
+    <div class="flex items-center gap-2 overflow-x-auto no-scrollbar py-1">
+      <button type="button" onclick="selectPreset('公司 (內湖科學園區)', 25.0797, 121.5753, '32.4 km', '34 分鐘', '國道1號北上 → 堤頂大道出口')" 
+        class="knob-focusable px-3.5 py-1.5 rounded-full text-xs font-medium bg-slate-800/90 hover:bg-slate-700 text-slate-200 border border-slate-700 transition whitespace-nowrap">
+        🏢 公司 (內湖)
+      </button>
+      <button type="button" onclick="selectPreset('回家 (南崁交流道)', 25.0485, 121.2941, '4.8 km', '9 分鐘', '中正路直行 → 右轉南崁路')" 
+        class="knob-focusable px-3.5 py-1.5 rounded-full text-xs font-medium bg-slate-800/90 hover:bg-slate-700 text-slate-200 border border-slate-700 transition whitespace-nowrap">
+        🏠 回家 (南崁)
+      </button>
+      <button type="button" onclick="selectPreset('中油直營加油站', 25.0522, 121.2889, '2.1 km', '5 分鐘', '前方 400 公尺靠右行駛')" 
+        class="knob-focusable px-3.5 py-1.5 rounded-full text-xs font-medium bg-slate-800/90 hover:bg-slate-700 text-slate-200 border border-slate-700 transition whitespace-nowrap">
+        ⛽ 加油站
+      </button>
+    </div>
+
+    <!-- 右側：車外溫度、API設定按鈕、即時時鐘 -->
+    <div class="flex items-center gap-3">
+      <button type="button" onclick="toggleApiModal(true)" title="設定 Google Maps API Key"
+        class="knob-focusable px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-sky-400 border border-slate-700/80 flex items-center gap-1.5">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
+        <span class="hidden sm:inline">API 設定</span>
+      </button>
+
+      <div class="text-right flex items-center gap-3 pl-1">
+        <span class="text-sm font-medium text-slate-300 hidden sm:inline">22°C</span>
+        <span id="live-clock" class="text-lg font-bold tracking-tight text-white tabular-nums">13:03</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- ================= 主分割畫面區 (Split Screen: Left 60% / Right 40%) ================= -->
+  <main class="flex-1 flex flex-col lg:flex-row overflow-hidden p-3 gap-3">
+
+    <!-- 左側面板 (60%): Google Maps 路線預覽與導航啟動 -->
+    <section class="w-full lg:w-[60%] h-[52%] lg:h-full bg-[#131720] rounded-2xl border border-slate-800/90 relative overflow-hidden flex flex-col shadow-2xl">
+      
+      <!-- 頂部浮動搜尋列 -->
+      <div class="absolute top-3 left-3 right-3 z-10 flex flex-wrap sm:flex-nowrap items-center gap-2">
+        <div class="flex-1 flex items-center bg-[#0f131a]/95 backdrop-blur-md border border-slate-700/90 rounded-xl px-3.5 py-2 shadow-lg">
+          <svg class="w-4 h-4 text-sky-400 mr-2.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
+          <input id="dest-input" type="text" value="公司 (內湖科學園區)" placeholder="輸入目的地或地址..."
+            class="knob-focusable bg-transparent text-sm text-white placeholder-slate-400 w-full focus:outline-none" />
+          <button type="button" onclick="handleCustomDestination()"
+            class="knob-focusable ml-2 px-3 py-1 rounded-lg bg-slate-700 hover:bg-slate-600 text-xs font-medium text-white shrink-0">
+            規劃
+          </button>
+        </div>
+
+        <!-- 外部喚起原生 Google Maps App 導航按鈕 -->
+        <a id="external-nav-btn"
+          href="https://www.google.com/maps/dir/?api=1&destination=25.0797,121.5753&travelmode=driving&dir_action=navigate"
+          target="_blank" rel="noopener noreferrer"
+          class="knob-focusable px-4 py-2.5 rounded-xl bg-[#c8102e] hover:bg-[#a60d26] text-white text-xs sm:text-sm font-bold flex items-center gap-2 shadow-lg shadow-red-950/50 transition shrink-0">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"></path></svg>
+          <span>啟動 Google Maps 導航</span>
+        </a>
+      </div>
+
+      <!-- 地圖畫布區 (預設為高質感深色模擬路線圖，輸入 API Key 後切換為真實 Google Maps) -->
+      <div id="map-container" class="w-full h-full relative bg-[#0b0e14]">
+        <canvas id="sim-map-canvas" class="w-full h-full block"></canvas>
+        
+        <!-- 模擬模式標籤 -->
+        <div id="map-mode-badge" class="absolute top-16 left-3.5 px-2.5 py-1 rounded-md bg-slate-900/85 border border-slate-700/70 text-[11px] text-slate-400 backdrop-blur-sm">
+          預覽模式：深色向量模擬地圖（點擊右上「API 設定」可載入即時 Google Maps）
+        </div>
+      </div>
+
+      <!-- 底部浮動導航 HUD 資訊卡 -->
+      <div class="absolute bottom-3 left-3 right-3 z-10 bg-[#0f131a]/95 backdrop-blur-md border border-slate-700/80 rounded-xl p-3.5 flex items-center justify-between shadow-xl">
+        <div class="flex items-center gap-3.5">
+          <!-- 轉彎方向圖示 -->
+          <div class="w-11 h-11 rounded-xl bg-sky-500/15 border border-sky-400/30 flex items-center justify-center text-sky-400 shrink-0">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 10l7-7m0 0l7 7m-7-7v18"></path></svg>
+          </div>
+          <div>
+            <div class="text-xs text-slate-400 flex items-center gap-2">
+              <span>前往：<strong id="hud-dest-name" class="text-slate-200">公司 (內湖科學園區)</strong></span>
+            </div>
+            <div id="hud-instruction" class="text-sm sm:text-base font-bold text-white mt-0.5">
+              國道1號北上 → 堤頂大道出口
+            </div>
+          </div>
+        </div>
+
+        <!-- 剩餘距離與預估時間 (ETA) -->
+        <div class="flex items-center gap-4 text-right pl-3 border-l border-slate-800 shrink-0">
+          <div>
+            <div class="text-[11px] text-slate-400">剩餘距離</div>
+            <div id="hud-distance" class="text-sm sm:text-base font-bold text-slate-200 tabular-nums">32.4 km</div>
+          </div>
+          <div>
+            <div class="text-[11px] text-slate-400">預估時間</div>
+            <div id="hud-eta" class="text-base sm:text-lg font-bold text-emerald-400 tabular-nums">34 分鐘</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 右側面板 (40%): YouTube 車用影音播放器 -->
+    <section class="w-full lg:w-[40%] h-[48%] lg:h-full bg-[#131720] rounded-2xl border border-slate-800/90 p-3.5 flex flex-col justify-between shadow-2xl">
+      
+      <!-- 播放清單快速切換列 -->
+      <div class="flex items-center justify-between gap-2 pb-2.5 border-b border-slate-800/80">
+        <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+          <button type="button" onclick="loadPlaylist(0)" id="pl-btn-0"
+            class="knob-focusable px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#c8102e] text-white transition whitespace-nowrap">
+            🎧 Lo-Fi 開車
+          </button>
+          <button type="button" onclick="loadPlaylist(1)" id="pl-btn-1"
+            class="knob-focusable px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-300 transition whitespace-nowrap">
+            🎵 華語精選
+          </button>
+          <button type="button" onclick="loadPlaylist(2)" id="pl-btn-2"
+            class="knob-focusable px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-300 transition whitespace-nowrap">
+            🎙️ 科技新聞
+          </button>
+        </div>
+
+        <!-- 自訂貼上 YouTube 網址/ID -->
+        <button type="button" onclick="toggleCustomYtBar()" title="輸入自訂 YouTube 影片 ID"
+          class="knob-focusable p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 shrink-0">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
+        </button>
+      </div>
+
+      <!-- 隱藏式自訂 YouTube ID 輸入列 -->
+      <div id="custom-yt-bar" class="hidden py-2 flex items-center gap-2">
+        <input id="yt-url-input" type="text" placeholder="貼上 YouTube 網址或影片 ID (例: jfKfPfyJRdk)"
+          class="knob-focusable flex-1 bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none" />
+        <button type="button" onclick="loadCustomVideo()"
+          class="knob-focusable px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-xs font-bold text-white">
+          載入
+        </button>
+      </div>
+
+      <!-- YouTube IFrame 嵌入式播放器容器 -->
+      <div class="relative w-full flex-1 my-2.5 rounded-xl overflow-hidden bg-black border border-slate-800">
+        <div id="yt-player-mount" class="w-full h-full"></div>
+      </div>
+
+      <!-- 車機大按鈕媒體控制列 (專為盲按與旋鈕操作設計) -->
+      <div class="pt-1">
+        <div class="flex items-center justify-between mb-2 px-1">
+          <div class="truncate pr-2">
+            <div class="text-[11px] text-slate-400">正在播放</div>
+            <div id="now-playing-title" class="text-xs sm:text-sm font-bold text-slate-100 truncate">
+              lofi hip hop radio 📚 - beats to relax/study to
+            </div>
+          </div>
+          <span class="text-[11px] px-2 py-0.5 rounded bg-slate-800 text-slate-400 border border-slate-700 shrink-0">
+            方向鍵 / Tab 模擬旋鈕
+          </span>
+        </div>
+
+        <div class="grid grid-cols-4 gap-2.5">
+          <!-- 上一首 -->
+          <button type="button" onclick="prevTrack()"
+            class="knob-focusable h-12 rounded-xl bg-slate-800/90 hover:bg-slate-700 active:scale-95 border border-slate-700/80 flex items-center justify-center text-slate-200 transition"
+            aria-label="上一首">
+            <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"/></svg>
+          </button>
+
+          <!-- 播放 / 暫停 (主按鈕) -->
+          <button type="button" onclick="togglePlayPause()" id="play-pause-btn"
+            class="knob-focusable col-span-2 h-12 rounded-xl bg-slate-100 hover:bg-white active:scale-95 text-slate-900 font-bold flex items-center justify-center gap-2 shadow-md transition"
+            aria-label="播放或暫停">
+            <svg id="play-icon" class="w-6 h-6" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+            <span id="play-btn-text" class="text-sm">播放 / 暫停</span>
+          </button>
+
+          <!-- 下一首 -->
+          <button type="button" onclick="nextTrack()"
+            class="knob-focusable h-12 rounded-xl bg-slate-800/90 hover:bg-slate-700 active:scale-95 border border-slate-700/80 flex items-center justify-center text-slate-200 transition"
+            aria-label="下一首">
+            <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg>
+          </button>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ================= Google Maps API Key 設定彈窗 ================= -->
+  <div id="api-modal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-[#151922] border border-slate-700 rounded-2xl max-w-md w-full p-6 shadow-2xl">
+      <div class="flex items-center justify-between mb-3">
+        <h2 class="text-lg font-bold text-white">串接真實 Google Maps JS API</h2>
+        <button type="button" onclick="toggleApiModal(false)" class="text-slate-400 hover:text-white p-1">✕</button>
+      </div>
+      <p class="text-xs text-slate-300 leading-relaxed mb-4">
+        目前畫面使用內建的「深色模擬路線圖」，無需金鑰即可展示效果。若你已在 Google Cloud Console 啟用 <strong>Maps JavaScript API</strong>，可貼上 API Key 立即切換為真實互動地圖：
+      </p>
+      <input id="gmaps-api-key-input" type="text" placeholder="貼上 AIzaSy... 開頭的 API Key"
+        class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white mb-4 focus:outline-none focus:border-sky-400" />
+      <div class="flex items-center justify-end gap-2.5">
+        <button type="button" onclick="toggleApiModal(false)"
+          class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-300">
+          維持模擬預覽
+        </button>
+        <button type="button" onclick="applyGoogleMapsKey()"
+          class="px-4 py-2 rounded-xl bg-[#c8102e] hover:bg-[#a60d26] text-xs font-bold text-white">
+          載入真實地圖
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= 提示訊息框 (取代 alert) ================= -->
+  <div id="toast-box" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 hidden px-4 py-2.5 rounded-full bg-slate-800/95 border border-slate-600 text-xs font-medium text-white shadow-2xl">
+  </div>
+
+  <!-- 載入 YouTube IFrame Player API -->
+  <script src="https://www.youtube.com/iframe_api"></script>
+
+  <script>
+    /* =====================================================================
+       1. 系統時鐘與提示訊息工具
+       ===================================================================== */
+    function updateClock() {
+      const now = new Date();
+      const hh = String(now.getHours()).padStart(2, '0');
+      const mm = String(now.getMinutes()).padStart(2, '0');
+      document.getElementById('live-clock').textContent = `${hh}:${mm}`;
+    }
+    setInterval(updateClock, 1000);
+    updateClock();
+
+    function showToast(msg) {
+      const toast = document.getElementById('toast-box');
+      toast.textContent = msg;
+      toast.classList.remove('hidden');
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(() => {
+        toast.classList.add('hidden');
+      }, 3000);
+    }
+
+    /* =====================================================================
+       2. Mazda 中控旋鈕 (Commander Knob) 鍵盤左右方向鍵焦點模擬
+       ===================================================================== */
+    let currentFocusIndex = 0;
+    document.addEventListener('keydown', (e) => {
+      // 若正在輸入文字框內，不攔截方向鍵
+      if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
+
+      const focusables = Array.from(document.querySelectorAll('.knob-focusable')).filter(el => el.offsetParent !== null);
+      if (!focusables.length) return;
+
+      if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
+        e.preventDefault();
+        currentFocusIndex = (currentFocusIndex + 1) % focusables.length;
+        focusables[currentFocusIndex].focus();
+      } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        currentFocusIndex = (currentFocusIndex - 1 + focusables.length) % focusables.length;
+        focusables[currentFocusIndex].focus();
+      }
+    });
+
+    /* =====================================================================
+       3. 深色車機模擬地圖繪製與導航狀態切換
+       ===================================================================== */
+    let mapRouteSeed = 1;
+    let routeProgress = 0;
+    let realGoogleMap = null;
+    let realMapMarker = null;
+
+    function drawSimulatedMap() {
+      const canvas = document.getElementById('sim-map-canvas');
+      if (!canvas || realGoogleMap) return;
+      const ctx = canvas.getContext('2d');
+      const rect = canvas.parentElement.getBoundingClientRect();
+      canvas.width = rect.width * window.devicePixelRatio;
+      canvas.height = rect.height * window.devicePixelRatio;
+      ctx.scale(window.devicePixelRatio, window.devicePixelRatio);
+
+      const w = rect.width;
+      const h = rect.height;
+
+      // 背景深灰藍
+      ctx.fillStyle = '#0b0f17';
+      ctx.fillRect(0, 0, w, h);
+
+      // 繪製科技感街道網格
+      ctx.strokeStyle = '#161e2e';
+      ctx.lineWidth = 1.5;
+      const gridSize = 44;
+      for (let x = 0; x < w; x += gridSize) {
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, h);
+        ctx.stroke();
+      }
+      for (let y = 0; y < h; y += gridSize) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(w, y);
+        ctx.stroke();
+      }
+
+      // 繪製主要幹道 (斜向公路網)
+      ctx.strokeStyle = '#1e293b';
+      ctx.lineWidth = 8;
+      ctx.beginPath();
+      ctx.moveTo(0, h * 0.75);
+      ctx.lineTo(w * 0.45, h * 0.45);
+      ctx.lineTo(w, h * 0.2);
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.moveTo(w * 0.2, 0);
+      ctx.lineTo(w * 0.55, h);
+      ctx.stroke();
+
+      // 計算動態導航路線座標
+      const startX = w * 0.25;
+      const startY = h * 0.68;
+      const midX = w * (0.45 + (mapRouteSeed % 3) * 0.06);
+      const midY = h * (0.42 - (mapRouteSeed % 2) * 0.08);
+      const endX = w * 0.76;
+      const endY = h * 0.26;
+
+      // 路線外發光層
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
+      ctx.lineWidth = 14;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      ctx.moveTo(startX, startY);
+      ctx.lineTo(midX, midY);
+      ctx.lineTo(endX, endY);
+      ctx.stroke();
+
+      // 路線核心亮藍線
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.moveTo(startX, startY);
+      ctx.lineTo(midX, midY);
+      ctx.lineTo(endX, endY);
+      ctx.stroke();
+
+      // 流動光點動畫
+      routeProgress = (routeProgress + 0.008) % 1;
+      let dotX, dotY;
+      if (routeProgress < 0.5) {
+        const t = routeProgress * 2;
+        dotX = startX + (midX - startX) * t;
+        dotY = startY + (midY - startY) * t;
+      } else {
+        const t = (routeProgress - 0.5) * 2;
+        dotX = midX + (endX - midX) * t;
+        dotY = midY + (endY - midY) * t;
+      }
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(dotX, dotY, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 終點圖釘 (魂動紅)
+      ctx.fillStyle = '#c8102e';
+      ctx.beginPath();
+      ctx.arc(endX, endY, 9, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+
+      // 起點車輛定位箭頭
+      ctx.fillStyle = '#10b981';
+      ctx.beginPath();
+      ctx.arc(startX, startY, 10, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#0a0c10';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+
+      requestAnimationFrame(drawSimulatedMap);
+    }
+
+    // 切換預設導航目的地
+    function selectPreset(name, lat, lng, dist, eta, instruction) {
+      document.getElementById('dest-input').value = name;
+      document.getElementById('hud-dest-name').textContent = name;
+      document.getElementById('hud-distance').textContent = dist;
+      document.getElementById('hud-eta').textContent = eta;
+      document.getElementById('hud-instruction').textContent = instruction;
+
+      // 更新外部喚起 Google Maps App 的深度連結
+      const navUrl = `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}&travelmode=driving&dir_action=navigate`;
+      document.getElementById('external-nav-btn').href = navUrl;
+
+      mapRouteSeed++;
+      showToast(`已規劃路線前往：${name}`);
+
+      // 若已載入真實 Google Maps，同步移動中心點
+      if (realGoogleMap && window.google) {
+        const pos = { lat, lng };
+        realGoogleMap.panTo(pos);
+        if (realMapMarker) realMapMarker.setPosition(pos);
+      }
+    }
+
+    // 自訂搜尋框輸入目的地
+    function handleCustomDestination() {
+      const val = document.getElementById('dest-input').value.trim();
+      if (!val) {
+        showToast('請輸入目的地名稱或地址');
+        return;
+      }
+      document.getElementById('hud-dest-name').textContent = val;
+      document.getElementById('hud-distance').textContent = '14.2 km';
+      document.getElementById('hud-eta').textContent = '19 分鐘';
+      document.getElementById('hud-instruction').textContent = `沿建議路線前往 ${val}`;
+
+      const encoded = encodeURIComponent(val);
+      document.getElementById('external-nav-btn').href =
+        `https://www.google.com/maps/dir/?api=1&destination=${encoded}&travelmode=driving&dir_action=navigate`;
+
+      mapRouteSeed++;
+      showToast(`已更新導航目標：${val}`);
+    }
+
+    /* =====================================================================
+       4. 選用：載入真實 Google Maps JS API
+       ===================================================================== */
+    function toggleApiModal(show) {
+      const modal = document.getElementById('api-modal');
+      if (show) modal.classList.remove('hidden');
+      else modal.classList.add('hidden');
+    }
+
+    function applyGoogleMapsKey() {
+      const key = document.getElementById('gmaps-api-key-input').value.trim();
+      if (!key) {
+        showToast('請先輸入有效的 Google Maps API Key');
+        return;
+      }
+      toggleApiModal(false);
+      showToast('正在載入 Google Maps JS SDK...');
+
+      const script = document.createElement('script');
+      script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(key)}&callback=initRealGoogleMap`;
+      script.async = true;
+      script.onerror = () => showToast('Google Maps 載入失敗，請檢查 API Key 是否正確');
+      document.head.appendChild(script);
+    }
+
+    window.initRealGoogleMap = function () {
+      const container = document.getElementById('map-container');
+      const darkStyle = [
+        { elementType: 'geometry', stylers: [{ color: '#131720' }] },
+        { elementType: 'labels.text.stroke', stylers: [{ color: '#0a0c10' }] },
+        { elementType: 'labels.text.fill', stylers: [{ color: '#8a99ad' }] },
+        { featureType: 'road', elementType: 'geometry', stylers: [{ color: '#242c3d' }] },
+        { featureType: 'road.highway', elementType: 'geometry', stylers: [{ color: '#384661' }] },
+        { featureType: 'water', elementType: 'geometry', stylers: [{ color: '#090d16' }] }
+      ];
+
+      realGoogleMap = new google.maps.Map(container, {
+        center: { lat: 25.0797, lng: 121.5753 },
+        zoom: 14,
+        styles: darkStyle,
+        disableDefaultUI: true
+      });
+
+      realMapMarker = new google.maps.Marker({
+        position: { lat: 25.0797, lng: 121.5753 },
+        map: realGoogleMap,
+        title: '目的地'
+      });
+
+      showToast('已成功切換為即時 Google Maps！');
+    };
+
+    /* =====================================================================
+       5. YouTube IFrame Player API 與歌單控制
+       ===================================================================== */
+    const playlists = [
+      {
+        name: 'Lo-Fi 開車',
+        tracks: [
+          { id: 'jfKfPfyJRdk', title: 'lofi hip hop radio 📚 - beats to relax/study to' },
+          { id: '4xDzrJKXOOY', title: 'synthwave radio 🌌 - beats to chill/game to' }
+        ]
+      },
+      {
+        name: '華語精選',
+        tracks: [
+          { id: 'HK7SPnGSxLM', title: '華語流行精選串燒 — 夜間兜風必聽' },
+          { id: 'Y2ge3KrdeWs', title: '經典抒情華語歌單 — 放鬆駕駛時光' }
+        ]
+      },
+      {
+        name: '科技新聞',
+        tracks: [
+          { id: '21X5lGlDOfg', title: 'NASA Live: Official Stream of NASA TV' },
+          { id: 'w_Ma8oQLmSM', title: '24小時即時新聞直播頻道' }
+        ]
+      }
+    ];
+
+    let currentPlIndex = 0;
+    let currentTrackIndex = 0;
+    let ytPlayer = null;
+    let isPlaying = false;
+
+    window.onYouTubeIframeAPIReady = function () {
+      const initialTrack = playlists[0].tracks[0];
+      ytPlayer = new YT.Player('yt-player-mount', {
+        videoId: initialTrack.id,
+        playerVars: {
+          autoplay: 0,
+          controls: 1,
+          modestbranding: 1,
+          rel: 0,
+          playsinline: 1
+        },
+        events: {
+          onStateChange: (event) => {
+            isPlaying = (event.data === YT.PlayerState.PLAYING);
+            updatePlayButtonUI();
+          }
+        }
+      });
+    };
+
+    function updatePlayButtonUI() {
+      const icon = document.getElementById('play-icon');
+      const text = document.getElementById('play-btn-text');
+      if (isPlaying) {
+        icon.innerHTML = '<path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/>';
+        text.textContent = '暫停播放';
+      } else {
+        icon.innerHTML = '<path d="M8 5v14l11-7z"/>';
+        text.textContent = '繼續播放';
+      }
+    }
+
+    function loadPlaylist(plIdx) {
+      currentPlIndex = plIdx;
+      currentTrackIndex = 0;
+
+      // 更新分類按鈕樣式
+      [0, 1, 2].forEach(i => {
+        const btn = document.getElementById(`pl-btn-${i}`);
+        if (i === plIdx) {
+          btn.className = 'knob-focusable px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#c8102e] text-white transition whitespace-nowrap';
+        } else {
+          btn.className = 'knob-focusable px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-300 transition whitespace-nowrap';
+        }
+      });
+
+      playCurrentTrack();
+    }
+
+    function playCurrentTrack() {
+      const track = playlists[currentPlIndex].tracks[currentTrackIndex];
+      document.getElementById('now-playing-title').textContent = track.title;
+      if (ytPlayer && typeof ytPlayer.loadVideoById === 'function') {
+        ytPlayer.loadVideoById(track.id);
+      }
+    }
+
+    function togglePlayPause() {
+      if (!ytPlayer || typeof ytPlayer.getPlayerState !== 'function') return;
+      const state = ytPlayer.getPlayerState();
+      if (state === YT.PlayerState.PLAYING) {
+        ytPlayer.pauseVideo();
+      } else {
+        ytPlayer.playVideo();
+      }
+    }
+
+    function nextTrack() {
+      const list = playlists[currentPlIndex].tracks;
+      currentTrackIndex = (currentTrackIndex + 1) % list.length;
+      playCurrentTrack();
+      showToast('已切換至下一首');
+    }
+
+    function prevTrack() {
+      const list = playlists[currentPlIndex].tracks;
+      currentTrackIndex = (currentTrackIndex - 1 + list.length) % list.length;
+      playCurrentTrack();
+      showToast('已切換至上一首');
+    }
+
+    function toggleCustomYtBar() {
+      const bar = document.getElementById('custom-yt-bar');
+      bar.classList.toggle('hidden');
+    }
+
+    function extractYouTubeId(input) {
+      const regExp = /^.*((youtu.be\/)|(v\/)|(\/u\/\w\/)|(embed\/)|(watch\?))\??v?=?([^#&?]*).*/;
+      const match = input.match(regExp);
+      if (match && match[7].length === 11) return match[7];
+      if (input.length === 11) return input;
+      return null;
+    }
+
+    function loadCustomVideo() {
+      const raw = document.getElementById('yt-url-input').value.trim();
+      const videoId = extractYouTubeId(raw);
+      if (!videoId) {
+        showToast('無法辨識的 YouTube 網址或影片 ID');
+        return;
+      }
+      document.getElementById('now-playing-title').textContent = `自訂影片 (${videoId})`;
+      if (ytPlayer && typeof ytPlayer.loadVideoById === 'function') {
+        ytPlayer.loadVideoById(videoId);
+      }
+      toggleCustomYtBar();
+      showToast('已載入自訂 YouTube 影片');
+    }
+
+    // 啟動模擬地圖動畫
+    window.addEventListener('load', () => {
+      drawSimulatedMap();
+    });
+  </script>
+</body>
+</html>
