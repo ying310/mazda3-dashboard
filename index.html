@@ -59,6 +59,389 @@
       animation: pulse-ring 2.2s cubic-bezier(0.24, 0, 0.38, 1) infinite;
     }
   </style>
+<style>/* Mazda3-YouTube player (inlined) */
+  :root{
+    --bg:#07090c; --panel:#12161c; --panel2:#1a2029; --panel3:#232b37;
+    --line:#2b3442; --text:#f4f6f9; --muted:#9aa7b8; --faint:#68778c;
+    --red:#ff1f3d; --red-dark:#d90429; --amber:#ffb020; --green:#2fd67a;
+    --radius:14px;
+  }
+  #yt-panel *{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
+  html,body{width:100%;height:100%;margin:0;padding:0}
+  #yt-panel{
+    background:var(--bg); color:var(--text);
+    font-family:"Noto Sans TC",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+    overflow:hidden; width:100%; height:100%; height:100dvh;
+  }
+  #yt-panel button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+  /* Knob / keyboard focus: thick amber ring, readable from the driver's seat */
+  #yt-panel button:focus,#yt-panel .q-item:focus{
+    outline:3px solid var(--amber);outline-offset:2px;
+    box-shadow:0 0 0 6px rgba(255,176,32,.32),0 6px 18px rgba(0,0,0,.45);
+    position:relative;z-index:3;
+  }
+  .shortcut:focus,.t-btn:focus,.opt-btn:focus,.mini-btn:focus,.icon-btn:focus,
+  .paste-btn:focus,.btn-add:focus{background:var(--panel3);color:#fff}
+  .q-item:focus{border-color:var(--amber);background:rgba(255,176,32,.10)}
+  svg{display:block;flex:none}
+
+  .app{position:relative;width:100%;height:100%;margin:0;padding:0}
+
+  /* ---------- Stage: video always fills the whole viewport ----------
+     The control panel is a collapsible overlay drawer (below), so it
+     never squeezes the stage whether it is open or closed. The shell
+     and the YouTube iframe both stretch to 100% x 100% of the stage
+     (which is 100% of the viewport, or of the dashboard iframe when
+     embedded). Filling the frame alone is not enough, though: inside
+     a non-16:9 frame YouTube letterboxes the video, so it still looks
+     small. Fill mode (the default, .stage.fill below) therefore scales
+     the iframe itself up to cover the stage and crops the overflow,
+     so the picture — not just the document — fills the whole frame.
+     Turning fill off returns to plain 100% x 100% (16:9 等比 with
+     YouTube's own black bars). */
+  .stage{
+    position:absolute;inset:0; width:100%;height:100%;
+    margin:0;padding:0; min-width:0; background:#000;
+    display:block; overflow:hidden;
+    container-type:size;
+  }
+  .player-shell{
+    position:relative; background:#000; overflow:hidden;
+    width:100%;height:100%;margin:0;padding:0;
+  }
+  #player,.player-shell iframe{position:absolute;inset:0;width:100%;height:100%;border:0;display:block;background:#000}
+  /* Fill mode (default): scale the 16:9 iframe to COVER the stage.
+     Cover math for a 16:9 frame in a W x H stage:
+       width  = max(W, 177.778% of H)   (16/9 = 1.77778)
+       height = max(H, 56.25% of W)     (9/16 = 0.5625)
+     Ultrawide stage (W/H > 16/9): width = W, height overshoots and
+     top/bottom crop. Narrow/tall stage (dashboard pane): height = H,
+     width overshoots and left/right crop. Either way the iframe is
+     centred and the video picture covers every pixel of the stage.
+     cqw/cqh measure the stage itself (container-type:size above), so
+     this holds at any embed size; the vw/vh line before it is the
+     fallback for webviews without container units (stage = viewport
+     there, so vw/vh measure the same box). */
+  .stage.fill .player-shell{width:100%;height:100%;width:100cqw;height:100cqh;aspect-ratio:auto}
+  .stage.fill #player,.stage.fill .player-shell iframe{
+    inset:auto; left:50%; top:50%; transform:translate(-50%,-50%);
+    width:max(100%,177.778vh); height:max(100%,56.25vw);
+    width:max(100cqw,177.778cqh);
+    height:max(100cqh,56.25cqw);
+  }
+  .stage:fullscreen{background:#000;width:100%;height:100%}
+  .stage:fullscreen .player-shell{width:100%;height:100%}
+  .stage.fill:fullscreen .player-shell{width:100%;height:100%;width:100cqw;height:100cqh}
+
+  .empty-state{
+    position:absolute;inset:0;display:none;place-items:center;text-align:center;
+    padding:24px;background:radial-gradient(ellipse at 50% 40%,#1b2230 0%,#05070a 70%);
+  }
+  .empty-state.show{display:grid}
+  .empty-state .big-play{
+    width:92px;height:92px;margin:0 auto 18px;border-radius:50%;
+    background:var(--red);display:grid;place-items:center;
+    box-shadow:0 12px 40px rgba(255,31,61,.45);
+  }
+  .empty-state h2{margin:0 0 8px;font-size:clamp(20px,3cqw,32px);font-weight:900;letter-spacing:.02em}
+  .empty-state p{margin:0 auto;max-width:520px;color:var(--muted);font-size:clamp(13px,1.4cqw,16px);line-height:1.7}
+
+  .hud-bottom-left{
+    position:absolute;left:12px;bottom:12px;z-index:6;
+    display:flex;flex-direction:column;align-items:flex-start;gap:6px;
+    max-width:min(calc(100% - 184px),560px);pointer-events:none;
+  }
+  .size-badge{
+    background:rgba(10,13,18,.78);border:1px solid rgba(255,255,255,.16);
+    color:#cfe0f5;font-size:12.5px;font-weight:700;letter-spacing:.04em;
+    padding:6px 10px;border-radius:999px;
+    font-variant-numeric:tabular-nums;backdrop-filter:blur(6px);
+  }
+  .size-badge b{color:#fff}
+  .knob-diag{
+    background:rgba(10,13,18,.78);border:1px solid rgba(255,176,32,.45);
+    color:#ffd27a;font-size:12.5px;font-weight:700;letter-spacing:.03em;
+    padding:6px 10px;border-radius:999px;max-width:100%;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+    font-variant-numeric:tabular-nums;backdrop-filter:blur(6px);
+    transition:background .15s,color .15s;
+  }
+  .knob-diag.hit{background:rgba(255,176,32,.92);color:#1a1200}
+  /* Floating recall button: the only chrome over the full-screen
+     video while the drawer is closed. Solid enough to spot at a
+     glance (and to hold the knob focus ring), tucked in the corner. */
+  .show-panel-btn{
+    position:absolute;right:14px;z-index:30;display:flex;
+    bottom:calc(14px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+    min-height:52px;padding:0 20px;border-radius:999px;
+    background:rgba(18,22,28,.86);border:1.5px solid rgba(255,176,32,.65);color:#fff;
+    font-size:15.5px;font-weight:800;align-items:center;gap:8px;backdrop-filter:blur(6px);
+    box-shadow:0 8px 28px rgba(0,0,0,.55);
+    transition:background .2s,border-color .2s;
+  }
+  /* position:absolute re-asserted: the generic button:focus rule sets
+     position:relative, which would drop this pill into the stage grid. */
+  .show-panel-btn:hover,.show-panel-btn:focus{position:absolute;background:rgba(28,35,46,.97);border-color:var(--amber)}
+  body.panel-open .show-panel-btn{display:none}
+  .hud-bottom-left{transition:opacity .2s}
+  body.panel-open .hud-bottom-left{opacity:.55}
+
+  .error-banner{
+    position:absolute;top:14px;left:50%;transform:translateX(-50%);z-index:45;
+    display:none;align-items:center;gap:12px;max-width:min(92%,640px);
+    background:rgba(46,10,16,.94);border:1px solid #7a1f2e;color:#ffd9de;
+    padding:12px 16px;border-radius:var(--radius);font-size:14.5px;line-height:1.5;
+  }
+  .error-banner.show{display:flex}
+  .error-banner button{
+    flex:none;min-height:44px;padding:0 16px;border-radius:10px;
+    background:var(--red);color:#fff;font-weight:700;
+  }
+
+  /* ---------- Control drawer: overlays the video from the right ----------
+     Closed by default (video full-screen); slides in over the stage
+     without changing its size. visibility:hidden while closed keeps
+     its controls out of knob/keyboard focus order. Width is capped at
+     85vw so it stays usable when embedded in a narrow dashboard pane. */
+  .panel-scrim{
+    position:fixed;inset:0;z-index:35;background:rgba(2,4,7,.42);
+    opacity:0;pointer-events:none;transition:opacity .3s;
+  }
+  body.panel-open .panel-scrim{opacity:1;pointer-events:auto}
+  .panel{
+    position:fixed;top:0;right:0;bottom:0;z-index:40;
+    width:min(380px,85vw);
+    background:linear-gradient(180deg,#141a22 0%,var(--panel) 120px);
+    border-left:1px solid var(--line);
+    box-shadow:-24px 0 64px rgba(0,0,0,.6);
+    display:flex;flex-direction:column;gap:8px;
+    padding:12px 12px calc(10px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+    min-height:0;overflow-y:auto;overscroll-behavior:contain;
+    scrollbar-width:thin;scrollbar-color:#333e4f transparent;
+    transform:translateX(105%);visibility:hidden;
+    transition:transform .32s cubic-bezier(.32,.72,.24,1),visibility 0s linear .32s;
+  }
+  body.panel-open .panel{
+    transform:translateX(0);visibility:visible;
+    transition:transform .32s cubic-bezier(.32,.72,.24,1);
+  }
+  .panel>*{flex:0 0 auto}
+  .panel>.queue{flex:1 1 auto}
+  @media (prefers-reduced-motion:reduce){
+    .panel,.panel-scrim{transition:none}
+  }
+  .panel-head{display:flex;align-items:center;gap:9px}
+  .panel-head .dot{width:11px;height:11px;border-radius:50%;background:var(--red);box-shadow:0 0 12px rgba(255,31,61,.8)}
+  .panel-head h1{margin:0;font-size:16px;font-weight:900;letter-spacing:.02em;white-space:nowrap}
+  .panel-head .sub{color:var(--faint);font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .head-spacer{flex:1}
+  .icon-btn{
+    width:44px;height:44px;border-radius:12px;display:grid;place-items:center;
+    background:var(--panel2);border:1px solid var(--line);color:var(--muted);
+  }
+  .icon-btn:hover{color:#fff;border-color:#46536a}
+
+  .url-row{display:flex;gap:8px}
+  .url-input{
+    flex:1;min-width:0;height:50px;border-radius:12px;
+    background:#0b0f15;border:1.5px solid var(--line);color:var(--text);
+    padding:0 12px;font-size:15px;font-family:inherit;
+  }
+  .url-input::placeholder{color:var(--faint)}
+  .url-input:focus{border-color:var(--amber);outline:3px solid rgba(255,176,32,.4);outline-offset:1px}
+  .paste-btn{
+    flex:none;height:50px;padding:0 13px;border-radius:12px;
+    background:var(--panel3);border:1px solid var(--line);
+    font-size:14.5px;font-weight:700;display:flex;align-items:center;gap:6px;
+  }
+  .paste-btn:hover{border-color:#46536a}
+  .action-row{display:grid;grid-template-columns:1.25fr 1fr;gap:8px}
+  .btn-play-now{
+    height:50px;border-radius:12px;background:linear-gradient(180deg,#ff2e4d,var(--red-dark));
+    color:#fff;font-size:15.5px;font-weight:900;letter-spacing:.03em;
+    display:flex;align-items:center;justify-content:center;gap:7px;
+    box-shadow:0 6px 20px rgba(255,31,61,.35);
+  }
+  .btn-play-now:hover{filter:brightness(1.12)}
+  .btn-add{
+    height:50px;border-radius:12px;background:var(--panel3);border:1px solid var(--line);
+    font-size:15px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:7px;
+  }
+  .btn-add:hover{border-color:#46536a}
+
+  .now-playing{
+    display:flex;align-items:center;gap:8px;min-height:24px;
+    font-size:14px;color:var(--muted);
+  }
+  .now-playing .live-tag{
+    display:none;flex:none;background:var(--red);color:#fff;font-size:11px;font-weight:900;
+    padding:2px 8px;border-radius:6px;letter-spacing:.08em;
+  }
+  .now-playing.is-live .live-tag{display:block}
+  .now-title{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--text);font-weight:700}
+
+  .transport{display:grid;grid-template-columns:1fr 1.35fr 1fr;gap:8px}
+  .t-btn{
+    height:56px;border-radius:14px;background:var(--panel2);border:1px solid var(--line);
+    display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
+    font-size:12.5px;font-weight:700;color:var(--muted);
+  }
+  .t-btn:hover{border-color:#54637c;color:#fff;background:var(--panel3)}
+  .t-btn:active{transform:scale(.97)}
+  .t-btn.main{
+    background:linear-gradient(180deg,#ff2e4d,var(--red-dark));border-color:transparent;
+    color:#fff;font-size:14px;box-shadow:0 6px 20px rgba(255,31,61,.35);
+  }
+  .t-btn.main:hover{filter:brightness(1.12);background:linear-gradient(180deg,#ff2e4d,var(--red-dark))}
+
+  .options-row{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+  .opt-btn{
+    height:54px;padding:4px 2px;border-radius:12px;justify-content:center;
+    background:var(--panel2);border:1px solid var(--line);
+    font-size:12.5px;font-weight:700;color:var(--muted);white-space:nowrap;
+    display:flex;flex-direction:column;align-items:center;gap:3px;
+  }
+  .opt-btn:hover{color:#fff;border-color:#46536a}
+  .opt-btn.on{color:var(--amber);border-color:rgba(255,176,32,.55);background:rgba(255,176,32,.08)}
+
+  .section-head{display:flex;align-items:center;gap:8px;margin-top:2px}
+  .section-head h2{margin:0;font-size:13px;font-weight:900;letter-spacing:.14em;color:var(--faint)}
+  .section-head .count{font-size:12px;color:var(--faint);font-variant-numeric:tabular-nums}
+  .section-head .spacer{flex:1}
+  .mini-btn{
+    min-height:40px;padding:0 13px;border-radius:10px;font-size:13px;font-weight:700;
+    background:var(--panel2);border:1px solid var(--line);color:var(--muted);
+    display:flex;align-items:center;gap:5px;
+  }
+  .mini-btn:hover{color:#fff;border-color:#46536a}
+  .mini-btn.on{color:var(--amber);border-color:rgba(255,176,32,.55)}
+  .mini-btn.danger-confirm{color:#fff;background:var(--red-dark);border-color:transparent}
+
+  .shortcuts{display:grid;grid-template-columns:repeat(4,1fr);gap:7px}
+  .shortcut{
+    height:58px;border-radius:12px;padding:4px 3px;
+    background:var(--panel2);border:1px solid var(--line);
+    font-size:12.5px;font-weight:700;line-height:1.25;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;
+    overflow:hidden;
+  }
+  .shortcut span{max-width:100%;text-align:center;line-height:1.3;overflow:hidden}
+  .shortcut small{font-size:10.5px;color:var(--faint);font-weight:500}
+  .shortcut:hover{border-color:var(--red);background:var(--panel3)}
+  .shortcut.empty{border-style:dashed;color:var(--faint)}
+  .shortcuts.editing .shortcut{border-color:rgba(255,176,32,.6);border-style:dashed;color:var(--amber)}
+  .edit-hint{display:none;font-size:12px;color:var(--amber)}
+  .edit-hint.show{display:block}
+
+  .queue{
+    flex:1 1 auto;min-height:72px;overflow-y:auto;overscroll-behavior:contain;
+    display:flex;flex-direction:column;gap:6px;padding-right:2px;
+    scrollbar-width:thin;scrollbar-color:#333e4f transparent;
+  }
+  .queue::-webkit-scrollbar{width:6px}
+  .queue::-webkit-scrollbar-thumb{background:#333e4f;border-radius:3px}
+  .q-item{
+    flex:none;display:flex;align-items:center;gap:10px;text-align:left;width:100%;
+    padding:7px 8px;border-radius:12px;background:var(--panel2);
+    border:1.5px solid transparent;min-height:60px;
+  }
+  .q-item:hover{border-color:#46536a}
+  .q-item.current{border-color:var(--red);background:rgba(255,31,61,.09)}
+  .q-item.failed{opacity:.5}
+  .q-thumb{
+    flex:none;width:64px;height:36px;border-radius:8px;object-fit:cover;background:#000;
+  }
+  .q-thumb-ph{
+    flex:none;width:64px;height:36px;border-radius:8px;background:var(--panel3);
+    display:grid;place-items:center;color:var(--muted);
+  }
+  .q-meta{flex:1;min-width:0}
+  .q-title{
+    font-size:13.5px;font-weight:700;line-height:1.35;
+    display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
+  }
+  .q-sub{font-size:11.5px;color:var(--faint);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .q-item.current .q-sub{color:#ff8fa0}
+  .q-remove{
+    flex:none;width:44px;height:44px;border-radius:10px;display:grid;place-items:center;
+    color:var(--faint);
+  }
+  .q-remove:hover{color:#fff;background:rgba(255,31,61,.18)}
+  .queue-empty{
+    border:1.5px dashed var(--line);border-radius:12px;padding:16px;
+    color:var(--faint);font-size:13.5px;line-height:1.7;text-align:center;
+  }
+
+  .warning{
+    flex:none;display:flex;align-items:center;gap:8px;
+    font-size:12.5px;color:var(--amber);line-height:1.45;
+    background:rgba(255,176,32,.07);border:1px solid rgba(255,176,32,.25);
+    border-radius:10px;padding:8px 11px;
+  }
+
+  .toast{
+    position:fixed;left:50%;bottom:calc(22px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+    transform:translate(-50%,16px);z-index:50;opacity:0;pointer-events:none;
+    background:#1e2733;border:1px solid #3c4a5f;color:#fff;
+    font-size:14.5px;font-weight:700;padding:13px 20px;border-radius:999px;
+    box-shadow:0 12px 36px rgba(0,0,0,.55);transition:opacity .22s,transform .22s;
+    max-width:92vw;text-align:center;
+  }
+  .toast.show{opacity:1;transform:translate(-50%,0)}
+
+  /* ---------- Shortcut editor modal ---------- */
+  .modal-backdrop{
+    position:fixed;inset:0;z-index:60;display:none;place-items:center;
+    background:rgba(3,5,8,.72);backdrop-filter:blur(4px);padding:18px;
+  }
+  .modal-backdrop.show{display:grid}
+  .modal{
+    width:min(480px,100%);background:#161d27;border:1px solid var(--line);
+    border-radius:18px;padding:22px;box-shadow:0 24px 70px rgba(0,0,0,.6);
+  }
+  .modal h3{margin:0 0 4px;font-size:18px;font-weight:900}
+  .modal p{margin:0 0 16px;color:var(--muted);font-size:13.5px;line-height:1.6}
+  .modal label{display:block;font-size:12.5px;font-weight:900;letter-spacing:.1em;color:var(--faint);margin:14px 0 6px}
+  .modal input{
+    width:100%;height:54px;border-radius:12px;background:#0b0f15;
+    border:1.5px solid var(--line);color:var(--text);padding:0 14px;font-size:15.5px;font-family:inherit;
+  }
+  .modal input:focus{border-color:var(--amber);outline:3px solid rgba(255,176,32,.4);outline-offset:1px}
+  .modal-actions{display:flex;gap:8px;margin-top:20px}
+  .modal-actions button{flex:1;height:54px;border-radius:12px;font-size:15.5px;font-weight:800}
+  .btn-save{background:linear-gradient(180deg,#ff2e4d,var(--red-dark));color:#fff}
+  .btn-cancel{background:var(--panel3);border:1px solid var(--line)}
+  .btn-delete{flex:0 0 54px !important;background:rgba(255,31,61,.12);border:1px solid rgba(255,31,61,.4);color:#ff8fa0;display:grid;place-items:center}
+
+  /* ---------- Narrow / portrait (incl. dashboard pane): same drawer ----------
+     Video still fills the viewport; the drawer just takes up to 85%
+     of the width and scrolls internally when height runs short. */
+  @media (max-width:900px), (orientation:portrait) and (max-width:1100px){
+    .panel{width:min(380px,85vw)}
+    .queue{min-height:120px}
+    .shortcuts{grid-template-columns:repeat(4,1fr)}
+  }
+  @media (max-width:600px){
+    .error-banner{left:10px;right:10px;transform:none;max-width:none;font-size:13.5px;padding:10px 12px}
+    .error-banner button{min-height:42px;padding:0 13px}
+  }
+  @media (max-width:420px){
+    .panel{padding:12px 12px 10px;gap:9px}
+    .t-btn{height:56px}
+    .shortcut{font-size:12.5px}
+    .q-thumb,.q-thumb-ph{width:64px;height:36px}
+  }
+  /* Short landscape screens (car head unit height) */
+  @media (max-height:560px) and (min-width:901px){
+    .panel{gap:6px;padding:9px 11px calc(8px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));width:min(348px,85vw)}
+    .t-btn{height:48px}
+    .url-input,.paste-btn{height:44px}
+    .btn-play-now,.btn-add{height:44px}
+    .shortcut{height:50px;font-size:12px}
+    .opt-btn{height:46px}
+    .warning{display:none}
+  }
+</style>
 </head>
 <body class="h-screen w-screen flex flex-col justify-between bg-[#0a0c10]">
 
@@ -189,7 +572,167 @@
 
     <!-- 右側面板: YouTube 車用影音播放器 -->
     <section id="yt-panel" class="flex-1 min-w-0 h-full bg-black rounded-2xl border border-slate-800/90 overflow-hidden shadow-2xl relative">
-      <iframe src="https://ying310.github.io/Mazda3-youtube/?v=fill1" title="Mazda3 YouTube 播放頁" class="w-full h-full border-0" allow="autoplay; encrypted-media; fullscreen; picture-in-picture" allowfullscreen></iframe>
+
+<div class="app">
+
+  <!-- ===== Player stage ===== -->
+  <section class="stage fill" id="stage" aria-label="影片播放區">
+    <div class="player-shell" id="playerShell">
+      <div id="player"></div>
+      <div class="empty-state" id="emptyState">
+        <div>
+          <div class="big-play">
+            <svg width="38" height="38" viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg>
+          </div>
+          <h2>貼上 YouTube 連結開始播放</h2>
+          <p>點右下角「設定/選台」打開控制欄，貼上影片、直播、Shorts 或播放清單連結按「立即播放」，或點「跨年直播」選台；開始播放後控制欄會自動收合、影片滿版。</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="error-banner" id="errorBanner" role="alert">
+      <span id="errorText">這支影片無法在此嵌入播放。</span>
+      <button type="button" id="errorNextBtn">下一部</button>
+    </div>
+
+    <button type="button" class="show-panel-btn" id="showPanelBtn" aria-label="打開設定與選台" aria-expanded="false" aria-controls="panel">
+      <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06A1.7 1.7 0 0 0 15 19.4a1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09A1.7 1.7 0 0 0 9 19.4a1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.6 9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09c.24.7.8 1.26 1.5 1.51.62.2 1.3.1 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 19.4 9c.24.6.84 1 1.51 1H21a2 2 0 1 1 0 4h-.09c-.7.24-1.26.8-1.51 1.5z"/></svg>
+      設定/選台
+    </button>
+
+    <div class="hud-bottom-left">
+      <div class="knob-diag" id="knobDiag" title="最近收到的鍵盤／旋鈕／滾輪／觸控事件">旋鈕測試：轉動旋鈕看這裡有沒有反應</div>
+      <div class="size-badge" id="sizeBadge" title="目前視窗尺寸">視窗 <b>— × —</b></div>
+    </div>
+  </section>
+
+  <!-- ===== Control drawer (overlay, closed by default) ===== -->
+  <div class="panel-scrim" id="panelScrim" aria-hidden="true"></div>
+  <aside class="panel" id="panel" aria-label="播放控制" aria-hidden="true" inert>
+    <div class="panel-head">
+      <span class="dot" aria-hidden="true"></span>
+      <div style="min-width:0">
+        <h1>YouTube 車機播放</h1>
+        <div class="sub">影片滿版 · 設定收合</div>
+      </div>
+      <div class="head-spacer"></div>
+      <button type="button" class="icon-btn" id="hidePanelBtn" aria-label="收合設定，影片滿版" title="收合設定，影片滿版">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
+      </button>
+    </div>
+
+    <div class="url-row">
+      <input class="url-input" id="urlInput" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false"
+             placeholder="貼上 YouTube 連結或影片 ID…" aria-label="YouTube 連結或影片 ID">
+      <button type="button" class="paste-btn" id="pasteBtn">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="2.5" width="8" height="4" rx="1"/><path d="M16 4.5h2a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-13a2 2 0 0 1 2-2h2"/></svg>
+        貼上
+      </button>
+    </div>
+    <div class="action-row">
+      <button type="button" class="btn-play-now" id="playNowBtn">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg>
+        立即播放
+      </button>
+      <button type="button" class="btn-add" id="addQueueBtn">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+        加入清單
+      </button>
+    </div>
+
+    <div class="now-playing" id="nowPlaying">
+      <span class="live-tag">LIVE</span>
+      <span class="now-title" id="nowTitle">尚未選擇影片</span>
+    </div>
+
+    <div class="transport">
+      <button type="button" class="t-btn" id="prevBtn" aria-label="上一部">
+        <svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 5h2.4v14H6zM20 5.5v13L9.5 12z"/></svg>
+        上一部
+      </button>
+      <button type="button" class="t-btn main" id="playPauseBtn" aria-label="播放或暫停">
+        <svg id="playPauseIcon" width="30" height="30" viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg>
+        <span id="playPauseLabel">播放</span>
+      </button>
+      <button type="button" class="t-btn" id="nextBtn" aria-label="下一部">
+        <svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M15.6 5H18v14h-2.4zM4 5.5v13L14.5 12z"/></svg>
+        下一部
+      </button>
+    </div>
+
+    <div class="options-row">
+      <button type="button" class="opt-btn" id="loopBtn" aria-pressed="false" title="清單播完後重頭播放">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 2.8 20.5 6 17 9.2"/><path d="M3.5 12V9.5A3.5 3.5 0 0 1 7 6h13.5"/><path d="m7 21.2-3.5-3.2L7 14.8"/><path d="M20.5 12v2.5A3.5 3.5 0 0 1 17 18H3.5"/></svg>
+        循環
+      </button>
+      <button type="button" class="opt-btn on" id="fillBtn" aria-pressed="true" title="填滿整個畫面（裁切、無黑邊）／16:9 等比切換">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V5a1 1 0 0 1 1-1h4M15 4h4a1 1 0 0 1 1 1v4M20 15v4a1 1 0 0 1-1 1h-4M9 20H5a1 1 0 0 1-1-1v-4"/></svg>
+        <span id="fillLabel">等比</span>
+      </button>
+      <button type="button" class="opt-btn" id="theaterBtn" title="收合設定，影片吃滿整個畫面">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 5 7 7-7 7M13 5l7 7-7 7"/></svg>
+        收合
+      </button>
+      <button type="button" class="opt-btn" id="fullscreenBtn" title="全螢幕">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M4 4h6v2.4H6.4V10H4zM14 4h6v6h-2.4V6.4H14zM4 14h2.4v3.6H10V20H4zM17.6 14H20v6h-6v-2.4h3.6z"/></svg>
+        全螢幕
+      </button>
+    </div>
+
+    <div>
+      <div class="section-head">
+        <h2>跨年直播</h2>
+        <div class="spacer"></div>
+        <button type="button" class="mini-btn" id="addShortcutBtn" aria-label="新增捷徑">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+          新增
+        </button>
+        <button type="button" class="mini-btn" id="editShortcutsBtn" aria-pressed="false">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16.5 4.5a2.1 2.1 0 0 1 3 3L8 19l-4 1 1-4z"/></svg>
+          編輯
+        </button>
+      </div>
+      <div class="edit-hint" id="editHint">編輯模式：點任一捷徑修改名稱與連結。</div>
+      <div class="shortcuts" id="shortcuts" style="margin-top:8px"></div>
+    </div>
+
+    <div class="section-head">
+      <h2>播放清單</h2>
+      <span class="count" id="queueCount"></span>
+      <div class="spacer"></div>
+      <button type="button" class="mini-btn" id="clearQueueBtn">清空</button>
+    </div>
+    <div class="queue" id="queue" role="list" aria-label="播放清單佇列"></div>
+
+    <div class="warning">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5 22 20H2z"/><path d="M12 10v4.5"/><circle cx="12" cy="17.2" r=".6" fill="currentColor"/></svg>
+      <span>請停車時或由乘客操作，駕駛行駛中勿觀看螢幕。</span>
+    </div>
+  </aside>
+</div>
+
+<!-- Shortcut editor -->
+<div class="modal-backdrop" id="modalBackdrop" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+  <div class="modal">
+    <h3 id="modalTitle">編輯捷徑</h3>
+    <p>貼上 YouTube 影片、直播或播放清單連結，之後點一下捷徑就能播放。直播連結若已失效，在這裡換成新的即可。</p>
+    <label for="scName">名稱</label>
+    <input id="scName" type="text" maxlength="24" placeholder="例如：新聞直播" autocomplete="off">
+    <label for="scUrl">YouTube 連結</label>
+    <input id="scUrl" type="url" inputmode="url" placeholder="https://www.youtube.com/watch?v=…" autocomplete="off" autocapitalize="off" spellcheck="false">
+    <div class="modal-actions">
+      <button type="button" class="btn-delete" id="scDeleteBtn" aria-label="刪除這個捷徑">
+        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13"/></svg>
+      </button>
+      <button type="button" class="btn-cancel" id="scCancelBtn">取消</button>
+      <button type="button" class="btn-save" id="scSaveBtn">儲存</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+
     </section>
 
     <button id="reopen-map" type="button" onclick="togglePanel('map',true)" class="knob-focusable hidden absolute left-4 bottom-4 z-30 px-4 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-sm font-bold shadow-xl">🗺 開啟地圖</button>
@@ -750,5 +1293,1081 @@
       };
     })();
   </script>
+<script>/* Mazda3-YouTube player (inlined) */
+(function(){
+  "use strict";
+
+  /* ---------------- State ---------------- */
+  var STORE_KEY = "mazda3-yt-player-v2";
+  var OLD_STORE_KEY = "mazda3-yt-player-v1";
+  var state = {
+    queue: [],            // [{uid,type:'video'|'playlist',id,listId,title,failed}]
+    currentIndex: -1,
+    shortcuts: [],        // [{uid,name,url}]
+    volume: 100,
+    muted: false,
+    loop: false,
+    fill: true,           // cover-crop by default: picture fills the frame
+    fillDefaultApplied: true, // one-time migration flag, see load()
+    savedTime: 0
+  };
+  var player = null;
+  var playerReady = false;
+  var pendingAutoplay = false;
+  var pendingPlaylistStartId = null;
+  var consecutiveErrors = 0;
+  var editMode = false;
+  var editingShortcutUid = null; // null = new
+  var clearArmed = false, clearTimer = null;
+  var toastTimer = null, errorTimer = null;
+  var saveTick = 0;
+  var playbackState = "idle"; // idle | loading | playing | paused | failed
+  var diagCount = 0, diagTimer = null;
+  var wheelAccum = 0, wheelTimer = null;
+
+  function uid(){ return Math.random().toString(36).slice(2,9) + Date.now().toString(36).slice(-4); }
+  function $(id){ return document.getElementById(id); }
+
+  var els = {
+    stage: $("stage"), empty: $("emptyState"), sizeBadge: $("sizeBadge"), knobDiag: $("knobDiag"),
+    urlInput: $("urlInput"), nowPlaying: $("nowPlaying"), nowTitle: $("nowTitle"),
+    playPauseIcon: $("playPauseIcon"), playPauseLabel: $("playPauseLabel"),
+    loopBtn: $("loopBtn"), fillBtn: $("fillBtn"), fillLabel: $("fillLabel"),
+    shortcuts: $("shortcuts"), editHint: $("editHint"), editShortcutsBtn: $("editShortcutsBtn"),
+    queue: $("queue"), queueCount: $("queueCount"), clearQueueBtn: $("clearQueueBtn"),
+    toast: $("toast"), errorBanner: $("errorBanner"), errorText: $("errorText"),
+    panel: $("panel"), showPanelBtn: $("showPanelBtn"),
+    modal: $("modalBackdrop"), scName: $("scName"), scUrl: $("scUrl"),
+    scDeleteBtn: $("scDeleteBtn"), modalTitle: $("modalTitle")
+  };
+
+  /* ---------------- Persistence ---------------- */
+  function save(){
+    try{
+      localStorage.setItem(STORE_KEY, JSON.stringify(state));
+    }catch(e){ /* storage unavailable (private mode) — page still works */ }
+  }
+  function defaultShortcuts(){
+    return [
+      { uid: uid(), name: "台北跨年 19:00", url: "https://www.youtube.com/watch?v=CxXm4gmvFmE", note: "跨年直播" },
+      { uid: uid(), name: "淡水煙火 19:00", url: "https://www.youtube.com/watch?v=TpoWVegk_-Q", note: "煙火 20:27" },
+      { uid: uid(), name: "桃園跨年 19:00", url: "https://www.youtube.com/watch?v=zPhqwstPvJU", note: "跨年直播" },
+      { uid: uid(), name: "台中跨年 19:00", url: "https://www.youtube.com/watch?v=ARreFcj_WFk", note: "跨年直播" },
+      { uid: uid(), name: "台南跨年 18:00", url: "https://www.youtube.com/watch?v=sKKEEsO1cRU", note: "跨年直播" },
+      { uid: uid(), name: "高雄跨年 18:55", url: "https://www.youtube.com/watch?v=QpAJGpK2OU0", note: "跨年直播" },
+      { uid: uid(), name: "台北101煙火 23:50", url: "https://www.youtube.com/watch?v=yEp1J9SnHts", note: "煙火直播" },
+      { uid: uid(), name: "全台倒數 23:00", url: "https://www.youtube.com/watch?v=nGiOWiAMjDk", note: "倒數直播" }
+    ];
+  }
+  function load(){
+    var raw = null;
+    var migrated = false;
+    try{
+      raw = localStorage.getItem(STORE_KEY);
+      if(!raw){
+        // v1 stored the old shortcut set; migrate queue/settings but
+        // replace shortcuts with the new New Year live defaults.
+        raw = localStorage.getItem(OLD_STORE_KEY);
+        migrated = !!raw;
+      }
+    }catch(e){}
+    if(raw){
+      try{
+        var data = JSON.parse(raw);
+        if(data && Array.isArray(data.queue) && Array.isArray(data.shortcuts)){
+          state.queue = data.queue;
+          state.currentIndex = (typeof data.currentIndex === "number") ? data.currentIndex : -1;
+          state.shortcuts = migrated ? defaultShortcuts() : data.shortcuts;
+          state.volume = 100;
+          state.muted = false;
+          state.loop = !!data.loop;
+          // One-time migration: saves from before fill became the
+          // default carry fill:false (the old default, not necessarily
+          // a choice). Force fill on once and stamp the flag; after
+          // that, a manual switch back to 等比 is stored with the flag
+          // and respected on every later load.
+          state.fill = data.fillDefaultApplied ? !!data.fill : true;
+          state.fillDefaultApplied = true;
+          state.savedTime = (typeof data.savedTime === "number") ? data.savedTime : 0;
+          if(state.currentIndex >= state.queue.length) state.currentIndex = state.queue.length - 1;
+          if(migrated || !data.fillDefaultApplied) save();
+          return;
+        }
+      }catch(e){}
+    }
+    // First visit: seed one playable video + editable shortcut examples.
+    state.queue = [{
+      uid: uid(), type: "video", id: "jfKfPfyJRdk", listId: null,
+      title: "lofi hip hop radio — beats to relax/study to", failed: false
+    }];
+    state.currentIndex = 0;
+    state.shortcuts = defaultShortcuts();
+    save();
+  }
+
+  /* ---------------- URL parsing ---------------- */
+  var VIDEO_ID_RE = /^[A-Za-z0-9_-]{11}$/;
+  function parseOne(token){
+    if(!token) return null;
+    token = token.trim();
+    if(!token) return null;
+    if(VIDEO_ID_RE.test(token)){
+      return { uid: uid(), type: "video", id: token, listId: null, title: "", failed: false };
+    }
+    if(/^(PL|UU|OL|RD|FL)[A-Za-z0-9_-]{10,}$/.test(token)){
+      return { uid: uid(), type: "playlist", id: token, listId: token, title: "", failed: false };
+    }
+    var urlText = token;
+    if(!/^https?:\/\//i.test(urlText)){
+      if(/(youtube\.com|youtu\.be|youtube-nocookie\.com)/i.test(urlText)) urlText = "https://" + urlText;
+      else return null;
+    }
+    var u;
+    try{ u = new URL(urlText); }catch(e){ return null; }
+    var host = u.hostname.replace(/^(www\.|m\.|music\.)/, "");
+    if(host !== "youtube.com" && host !== "youtu.be" && host !== "youtube-nocookie.com") return null;
+
+    var listId = u.searchParams.get("list") || null;
+    var videoId = u.searchParams.get("v") || null;
+    var seg = u.pathname.split("/").filter(function(s){ return s.length > 0; });
+
+    if(host === "youtu.be" && seg[0]) videoId = seg[0];
+    if((seg[0] === "shorts" || seg[0] === "live" || seg[0] === "embed" || seg[0] === "v") && seg[1]){
+      videoId = seg[1];
+    }
+    if(videoId && VIDEO_ID_RE.test(videoId)){
+      if(listId){
+        // watch?v=…&list=… → play the playlist, starting at this video
+        return { uid: uid(), type: "playlist", id: listId, listId: listId, startVideoId: videoId, title: "", failed: false };
+      }
+      return { uid: uid(), type: "video", id: videoId, listId: null, title: "", failed: false };
+    }
+    if(listId){
+      return { uid: uid(), type: "playlist", id: listId, listId: listId, title: "", failed: false };
+    }
+    return null;
+  }
+  function parseInput(text){
+    if(!text) return [];
+    var tokens = text.trim().split(/\s+/);
+    var items = [];
+    for(var i = 0; i < tokens.length; i++){
+      var item = parseOne(tokens[i]);
+      if(item) items.push(item);
+    }
+    return items;
+  }
+  function itemKey(item){ return item.type + ":" + item.id + ":" + (item.startVideoId || ""); }
+  function thumbUrl(item){
+    var vid = item.type === "video" ? item.id : item.startVideoId;
+    return vid ? "https://i.ytimg.com/vi/" + vid + "/hqdefault.jpg" : null;
+  }
+  function defaultTitle(item){
+    if(item.title) return item.title;
+    return item.type === "playlist" ? "播放清單 · " + item.id : "影片 · " + item.id;
+  }
+
+  /* Fetch a human title via YouTube oEmbed (no API key needed). */
+  function fetchTitle(item){
+    if(item.title) return;
+    var target = item.type === "playlist"
+      ? "https://www.youtube.com/playlist?list=" + encodeURIComponent(item.id)
+      : "https://www.youtube.com/watch?v=" + encodeURIComponent(item.id);
+    fetch("https://www.youtube.com/oembed?url=" + encodeURIComponent(target) + "&format=json")
+      .then(function(r){ return r.ok ? r.json() : null; })
+      .then(function(data){
+        if(data && data.title){
+          item.title = data.title;
+          renderQueue(); updateNowPlaying(); save();
+        }
+      })
+      .catch(function(){ /* keep ID label */ });
+  }
+
+  /* ---------------- Toast / errors ---------------- */
+  function toast(msg){
+    els.toast.textContent = msg;
+    els.toast.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function(){ els.toast.classList.remove("show"); }, 2600);
+  }
+  function showError(msg){
+    els.errorText.textContent = msg;
+    els.errorBanner.classList.add("show");
+    clearTimeout(errorTimer);
+    errorTimer = setTimeout(function(){ els.errorBanner.classList.remove("show"); }, 8000);
+  }
+  function hideError(){ els.errorBanner.classList.remove("show"); }
+
+  /* ---------------- Knob / keyboard navigation ----------------
+     Mazda Commander knob events go to the CarPlay app (Carvia); whether
+     they reach this page depends on Carvia. If it forwards them as
+     arrow keys, Tab, or wheel events, the handlers below turn them into
+     focus movement. The diagnostic pill shows the last event received
+     so the driver can tell in the car whether anything arrives at all. */
+  function diag(label){
+    diagCount++;
+    els.knobDiag.textContent = label + " · #" + diagCount;
+    els.knobDiag.classList.add("hit");
+    clearTimeout(diagTimer);
+    diagTimer = setTimeout(function(){ els.knobDiag.classList.remove("hit"); }, 350);
+  }
+
+  function isVisible(el){
+    if(!el || el.disabled) return false;
+    var rects = el.getClientRects();
+    if(!rects || rects.length === 0) return false;
+    var style = window.getComputedStyle(el);
+    return style.display !== "none" && style.visibility !== "hidden";
+  }
+  function isTextField(el){
+    if(!el) return false;
+    var tag = el.tagName || "";
+    return tag === "TEXTAREA" || (tag === "INPUT" && el.type !== "button" && el.type !== "submit");
+  }
+  /* All operable elements in DOM order. While the shortcut editor is
+     open, navigation stays inside it. Text fields are included for Tab
+     but excluded from arrow/wheel movement (includeText=false) so a
+     knob user can never get stranded inside the URL box, where arrow
+     keys belong to text editing. */
+  function focusables(includeText){
+    var root = els.modal.classList.contains("show") ? els.modal : document;
+    var nodes = root.querySelectorAll("button, input, textarea, [tabindex='0']");
+    var list = [];
+    for(var i = 0; i < nodes.length; i++){
+      var el = nodes[i];
+      if(!includeText && isTextField(el)) continue;
+      if(isVisible(el)) list.push(el);
+    }
+    return list;
+  }
+  function focusEl(el){
+    if(!el) return;
+    try{ el.focus({ preventScroll: true }); }catch(e){ el.focus(); }
+    // Keep the focused row visible inside the queue's own scroll box.
+    if(els.queue.contains(el)){
+      var row = el.classList.contains("q-item") ? el : el.closest(".q-item");
+      if(row){
+        var top = row.offsetTop - els.queue.offsetTop;
+        if(top < els.queue.scrollTop) els.queue.scrollTop = Math.max(0, top - 6);
+        else if(top + row.offsetHeight > els.queue.scrollTop + els.queue.clientHeight){
+          els.queue.scrollTop = top + row.offsetHeight - els.queue.clientHeight + 6;
+        }
+      }
+    }else if(el.scrollIntoView){
+      // Stacked (portrait) layout scrolls the panel; desktop does not.
+      var panel = $("panel");
+      if(panel && panel.contains(el) && panel.scrollHeight > panel.clientHeight){
+        el.scrollIntoView({ block: "nearest" });
+      }
+    }
+  }
+  function focusFirstShortcut(){
+    var first = els.shortcuts.querySelector(".shortcut");
+    if(first && isVisible(first)) focusEl(first);
+  }
+  /* Sequential move (Tab / wheel / PageUp / PageDown), wrapping at ends. */
+  function moveFocusSequential(step, includeText){
+    var list = focusables(includeText);
+    if(list.length === 0) return;
+    var idx = list.indexOf(document.activeElement);
+    var next;
+    if(idx < 0) next = step >= 0 ? 0 : list.length - 1;
+    else next = ((idx + step) % list.length + list.length) % list.length;
+    focusEl(list[next]);
+  }
+  /* Directional move: nearest element whose centre lies that way,
+     penalising sideways offset so grid rows/columns feel natural. */
+  function moveFocusDirection(dx, dy){
+    var list = focusables(false);
+    if(list.length === 0) return;
+    var current = document.activeElement;
+    if(list.indexOf(current) < 0){ focusFirstShortcut(); if(list.indexOf(document.activeElement) < 0) focusEl(list[0]); return; }
+    var r = current.getBoundingClientRect();
+    var cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    var best = null, bestScore = Infinity;
+    list.forEach(function(el){
+      if(el === current) return;
+      var b = el.getBoundingClientRect();
+      var ex = b.left + b.width / 2 - cx;
+      var ey = b.top + b.height / 2 - cy;
+      var primary = dx !== 0 ? ex * dx : ey * dy;
+      var sideways = dx !== 0 ? Math.abs(ey) : Math.abs(ex);
+      if(primary < 8) return; // not in that direction
+      var score = primary + sideways * 2.5;
+      if(score < bestScore){ bestScore = score; best = el; }
+    });
+    if(best) focusEl(best);
+  }
+
+  /* ---------------- Rendering ---------------- */
+  function renderQueue(){
+    // Remember knob focus inside the queue so re-renders don't drop it.
+    var focusRow = -1, focusRemove = false;
+    var active = document.activeElement;
+    if(active && els.queue.contains(active)){
+      var rows = els.queue.querySelectorAll(".q-item");
+      for(var fi = 0; fi < rows.length; fi++){
+        if(rows[fi] === active || rows[fi].contains(active)){
+          focusRow = fi;
+          focusRemove = active.classList.contains("q-remove");
+          break;
+        }
+      }
+    }
+    els.queue.innerHTML = "";
+    els.queueCount.textContent = state.queue.length ? state.queue.length + " 部" : "";
+    els.empty.classList.toggle("show", state.queue.length === 0);
+    if(state.queue.length === 0){
+      var empty = document.createElement("div");
+      empty.className = "queue-empty";
+      empty.textContent = "清單是空的。貼上連結加入，或點跨年直播開始播放。";
+      els.queue.appendChild(empty);
+      if(focusRow >= 0) focusFirstShortcut();
+      return;
+    }
+    state.queue.forEach(function(item, index){
+      var row = document.createElement("div");
+      row.className = "q-item" + (index === state.currentIndex ? " current" : "") + (item.failed ? " failed" : "");
+      row.setAttribute("role", "listitem");
+      row.tabIndex = 0;
+      row.setAttribute("aria-label", defaultTitle(item) + "，按 Enter 播放");
+
+      var thumb = thumbUrl(item);
+      if(thumb){
+        var img = document.createElement("img");
+        img.className = "q-thumb"; img.src = thumb; img.alt = ""; img.loading = "lazy";
+        row.appendChild(img);
+      }else{
+        var ph = document.createElement("div");
+        ph.className = "q-thumb-ph";
+        ph.innerHTML = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h13M4 12h13M4 18h7"/><path d="M17.5 14.5 21 17l-3.5 2.5z" fill="currentColor" stroke="none"/></svg>';
+        row.appendChild(ph);
+      }
+
+      var meta = document.createElement("div");
+      meta.className = "q-meta";
+      var title = document.createElement("div");
+      title.className = "q-title";
+      title.textContent = defaultTitle(item);
+      var sub = document.createElement("div");
+      sub.className = "q-sub";
+      if(index === state.currentIndex){
+        var stateLabel = playbackState === "playing" ? "正在播放"
+          : playbackState === "loading" ? "載入中…"
+          : playbackState === "failed" ? "載入失敗"
+          : "待播放";
+        sub.textContent = stateLabel + (item.type === "playlist" ? " · 播放清單" : "");
+      }else{
+        sub.textContent = item.failed ? "無法嵌入播放" : (item.type === "playlist" ? "播放清單" : "YouTube 影片");
+      }
+      meta.appendChild(title); meta.appendChild(sub);
+      row.appendChild(meta);
+
+      var remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "q-remove";
+      remove.setAttribute("aria-label", "從清單移除");
+      remove.innerHTML = '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>';
+      remove.addEventListener("click", function(ev){
+        ev.stopPropagation();
+        removeFromQueue(index);
+      });
+      row.appendChild(remove);
+
+      row.addEventListener("click", function(){ playIndex(index, true); });
+      els.queue.appendChild(row);
+    });
+    if(focusRow >= 0){
+      var newRows = els.queue.querySelectorAll(".q-item");
+      var targetRow = newRows[Math.min(focusRow, newRows.length - 1)];
+      if(targetRow){
+        focusEl(focusRemove ? (targetRow.querySelector(".q-remove") || targetRow) : targetRow);
+      }
+    }
+    var current = els.queue.querySelector(".q-item.current");
+    if(focusRow < 0 && current && els.queue.scrollHeight > els.queue.clientHeight){
+      // Scroll only the queue box itself — never the whole panel/page.
+      var top = current.offsetTop - els.queue.offsetTop;
+      if(top < els.queue.scrollTop || top + current.offsetHeight > els.queue.scrollTop + els.queue.clientHeight){
+        els.queue.scrollTop = Math.max(0, top - 6);
+      }
+    }
+  }
+
+  function renderShortcuts(){
+    var focusIdx = -1;
+    var activeSc = document.activeElement;
+    if(activeSc && els.shortcuts.contains(activeSc)){
+      var oldBtns = els.shortcuts.querySelectorAll(".shortcut");
+      for(var si = 0; si < oldBtns.length; si++){
+        if(oldBtns[si] === activeSc){ focusIdx = si; break; }
+      }
+    }
+    els.shortcuts.innerHTML = "";
+    els.shortcuts.classList.toggle("editing", editMode);
+    els.editHint.classList.toggle("show", editMode);
+    els.editShortcutsBtn.classList.toggle("on", editMode);
+    els.editShortcutsBtn.setAttribute("aria-pressed", editMode ? "true" : "false");
+    state.shortcuts.forEach(function(sc){
+      var btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "shortcut" + (sc.url ? "" : " empty");
+      var name = document.createElement("span");
+      name.textContent = sc.name || "未命名";
+      var sub = document.createElement("small");
+      sub.textContent = editMode ? "點此編輯" : (sc.url ? (sc.note || "點此播放") : "尚未設定");
+      btn.appendChild(name); btn.appendChild(sub);
+      btn.addEventListener("click", function(){
+        if(editMode || !sc.url){ openEditor(sc); return; }
+        var items = parseInput(sc.url);
+        if(items.length === 0){ toast("這個捷徑的連結無法辨識，請編輯檢查"); openEditor(sc); return; }
+        playNow(items);
+      });
+      els.shortcuts.appendChild(btn);
+    });
+    if(focusIdx >= 0){
+      var newBtns = els.shortcuts.querySelectorAll(".shortcut");
+      if(newBtns.length) focusEl(newBtns[Math.min(focusIdx, newBtns.length - 1)]);
+    }
+  }
+
+  function currentItem(){
+    return (state.currentIndex >= 0 && state.currentIndex < state.queue.length)
+      ? state.queue[state.currentIndex] : null;
+  }
+
+  function updateNowPlaying(videoTitle){
+    var item = currentItem();
+    if(!item){
+      els.nowTitle.textContent = "尚未選擇影片";
+      els.nowPlaying.classList.remove("is-live");
+      return;
+    }
+    els.nowTitle.textContent = videoTitle || defaultTitle(item);
+    els.nowTitle.title = els.nowTitle.textContent;
+  }
+
+  function setPlayButton(isPlaying){
+    els.playPauseIcon.innerHTML = isPlaying
+      ? '<path d="M7 5h3.6v14H7zM13.4 5H17v14h-3.6z"/>'
+      : '<path d="M8 5.5v13l11-6.5z"/>';
+    els.playPauseLabel.textContent = isPlaying ? "暫停" : "播放";
+  }
+  function syncOptionButtons(){
+    els.loopBtn.classList.toggle("on", state.loop);
+    els.loopBtn.setAttribute("aria-pressed", state.loop ? "true" : "false");
+    els.fillBtn.classList.toggle("on", state.fill);
+    els.fillBtn.setAttribute("aria-pressed", state.fill ? "true" : "false");
+    els.fillLabel.textContent = state.fill ? "等比" : "填滿";
+    els.stage.classList.toggle("fill", state.fill);
+  }
+
+  /* ---------------- Player control ---------------- */
+  function loadItem(item, autoplay, startSeconds){
+    if(!playerReady || !player){
+      pendingAutoplay = autoplay;
+      return;
+    }
+    hideError();
+    var start = (typeof startSeconds === "number" && startSeconds > 3) ? Math.floor(startSeconds) : 0;
+    try{
+      if(item.type === "playlist"){
+        pendingPlaylistStartId = item.startVideoId || null;
+        var opts = { listType: "playlist", list: item.id, index: 0, startSeconds: 0 };
+        if(autoplay) player.loadPlaylist(opts); else player.cuePlaylist(opts);
+        if(player.setLoop) player.setLoop(state.loop);
+      }else{
+        pendingPlaylistStartId = null;
+        if(autoplay) player.loadVideoById({ videoId: item.id, startSeconds: start });
+        else player.cueVideoById({ videoId: item.id, startSeconds: start });
+      }
+    }catch(e){ /* player not fully ready yet */ }
+  }
+
+  function playIndex(index, autoplay){
+    if(index < 0 || index >= state.queue.length) return;
+    state.currentIndex = index;
+    state.savedTime = 0;
+    playbackState = autoplay ? "loading" : "paused";
+    var item = state.queue[index];
+    item.failed = false;
+    renderQueue(); updateNowPlaying(); save();
+    loadItem(item, autoplay, 0);
+    fetchTitle(item);
+  }
+
+  function playNow(items){
+    // Reuse an identical entry already in the queue instead of duplicating it.
+    var first = items[0];
+    var existing = -1;
+    for(var i = 0; i < state.queue.length; i++){
+      if(itemKey(state.queue[i]) === itemKey(first)){ existing = i; break; }
+    }
+    var targetIndex;
+    if(existing >= 0){
+      targetIndex = existing;
+      items.slice(1).forEach(function(it){ state.queue.push(it); fetchTitle(it); });
+    }else{
+      targetIndex = state.queue.length;
+      items.forEach(function(it){ state.queue.push(it); fetchTitle(it); });
+    }
+    playIndex(targetIndex, true);
+    toast("開始播放");
+    // Shortcut / 立即播放 chosen: collapse the drawer, video full-screen.
+    closePanel();
+  }
+
+  function addToQueue(items){
+    var added = 0;
+    items.forEach(function(it){
+      var dup = state.queue.some(function(q){ return itemKey(q) === itemKey(it); });
+      if(!dup){ state.queue.push(it); fetchTitle(it); added++; }
+    });
+    if(state.currentIndex < 0 && state.queue.length > 0){
+      state.currentIndex = 0;
+      loadItem(state.queue[0], false, 0);
+      updateNowPlaying();
+    }
+    renderQueue(); save();
+    toast(added > 0 ? "已加入清單（" + added + " 部）" : "清單裡已經有這部了");
+  }
+
+  function removeFromQueue(index){
+    var wasCurrent = index === state.currentIndex;
+    state.queue.splice(index, 1);
+    if(state.queue.length === 0){
+      state.currentIndex = -1;
+      if(playerReady && player && player.stopVideo) { try{ player.stopVideo(); }catch(e){} }
+      setPlayButton(false);
+    }else if(index < state.currentIndex){
+      state.currentIndex--;
+    }else if(wasCurrent){
+      state.currentIndex = Math.min(index, state.queue.length - 1);
+      loadItem(state.queue[state.currentIndex], false, 0);
+    }
+    renderQueue(); updateNowPlaying(); save();
+  }
+
+  function nextInQueue(auto){
+    if(state.queue.length === 0) return;
+    // Single playlist item: let YouTube advance inside the playlist.
+    var item = currentItem();
+    if(!auto && state.queue.length === 1 && item && item.type === "playlist" && playerReady && player.nextVideo){
+      try{ player.nextVideo(); return; }catch(e){}
+    }
+    var next = state.currentIndex + 1;
+    if(next >= state.queue.length){
+      if(state.loop){ playIndex(0, true); return; }
+      if(auto){ setPlayButton(false); toast("清單播放完畢"); }
+      else toast("已經是最後一部");
+      return;
+    }
+    playIndex(next, true);
+  }
+  function prevInQueue(){
+    if(state.queue.length === 0) return;
+    var item = currentItem();
+    // Restart current video if we're well into it (like most players).
+    if(playerReady && player.getCurrentTime){
+      try{
+        if(player.getCurrentTime() > 4 && (!item || item.type === "video")){
+          player.seekTo(0, true); player.playVideo(); return;
+        }
+      }catch(e){}
+    }
+    if(state.queue.length === 1 && item && item.type === "playlist" && playerReady && player.previousVideo){
+      try{ player.previousVideo(); return; }catch(e){}
+    }
+    var prev = state.currentIndex - 1;
+    if(prev < 0){ toast("已經是第一部"); return; }
+    playIndex(prev, true);
+  }
+
+  function handlePlayerError(code){
+    var item = currentItem();
+    var messages = {
+      2: "連結參數有誤，無法播放。",
+      5: "播放器發生錯誤，無法播放這支影片。",
+      100: "這支影片不存在或已被移除。",
+      101: "這支影片的擁有者不允許在其他網站嵌入播放。",
+      150: "這支影片的擁有者不允許在其他網站嵌入播放。"
+    };
+    var msg = messages[code] || "這支影片無法在此嵌入播放。";
+    playbackState = "failed";
+    if(item){ item.failed = true; renderQueue(); save(); }
+    consecutiveErrors++;
+    var hasNext = state.currentIndex + 1 < state.queue.length;
+    if(hasNext && consecutiveErrors < state.queue.length){
+      showError(msg + " 2 秒後自動跳下一部…");
+      setTimeout(function(){
+        if(currentItem() === item) nextInQueue(true);
+      }, 2000);
+    }else{
+      showError(msg + (state.queue.length > 1 ? " 請從清單選其他影片。" : " 請換一支影片試試。"));
+      setPlayButton(false);
+    }
+  }
+
+  /* ---------------- YouTube IFrame API ---------------- */
+  window.onYouTubeIframeAPIReady = function(){
+    player = new YT.Player("player", {
+      width: "100%",
+      height: "100%",
+      playerVars: {
+        autoplay: 0,
+        controls: 1,
+        rel: 0,
+        modestbranding: 1,
+        playsinline: 1,
+        iv_load_policy: 3,
+        fs: 1,
+        disablekb: 0
+      },
+      events: {
+        onReady: function(){
+          playerReady = true;
+          try{
+            player.setVolume(100);
+            player.unMute();
+          }catch(e){}
+          var item = currentItem();
+          if(item){
+            loadItem(item, pendingAutoplay, state.savedTime);
+            pendingAutoplay = false;
+            fetchTitle(item);
+          }
+        },
+        onStateChange: function(ev){
+          var S = YT.PlayerState;
+          if(ev.data === S.PLAYING){
+            consecutiveErrors = 0;
+            playbackState = "playing";
+            hideError();
+            setPlayButton(true);
+            renderQueue();
+            // Playlist pasted with a specific start video: jump to it once.
+            if(pendingPlaylistStartId && player.getPlaylist){
+              try{
+                var list = player.getPlaylist() || [];
+                var idx = list.indexOf(pendingPlaylistStartId);
+                if(idx > 0) player.playVideoAt(idx);
+              }catch(e){}
+              pendingPlaylistStartId = null;
+            }
+            refreshVideoMeta();
+          }else if(ev.data === S.PAUSED || ev.data === S.CUED){
+            playbackState = "paused";
+            setPlayButton(false);
+            renderQueue();
+            persistPosition();
+          }else if(ev.data === S.BUFFERING){
+            playbackState = "loading";
+            renderQueue();
+          }else if(ev.data === S.ENDED){
+            playbackState = "paused";
+            setPlayButton(false);
+            var item = currentItem();
+            if(item && item.type === "playlist"){
+              // YouTube advances within the playlist itself; ENDED here
+              // means the whole playlist finished.
+              nextInQueue(true);
+            }else if(state.loop && state.queue.length === 1){
+              try{ player.seekTo(0, true); player.playVideo(); }catch(e){}
+            }else{
+              nextInQueue(true);
+            }
+          }
+        },
+        onError: function(ev){ handlePlayerError(ev.data); }
+      }
+    });
+  };
+
+  function refreshVideoMeta(){
+    if(!playerReady || !player.getVideoData) return;
+    try{
+      var data = player.getVideoData();
+      if(data && data.title){
+        updateNowPlaying(data.title);
+        var item = currentItem();
+        if(item && item.type === "video" && !item.title){
+          item.title = data.title; renderQueue(); save();
+        }
+      }
+    }catch(e){}
+  }
+
+  function persistPosition(){
+    if(!playerReady || !player.getCurrentTime) return;
+    try{
+      var t = player.getCurrentTime();
+      if(typeof t === "number" && isFinite(t)) state.savedTime = t;
+      save();
+    }catch(e){}
+  }
+
+  /* Live badge + position persistence ticker */
+  setInterval(function(){
+    if(!playerReady || !player.getDuration) return;
+    try{
+      var dur = player.getDuration() || 0;
+      var isLive = !isFinite(dur) || dur === 0;
+      els.nowPlaying.classList.toggle("is-live", isLive && !!currentItem());
+      saveTick++;
+      if(saveTick % 10 === 0) persistPosition(); // every ~5s
+    }catch(e){}
+  }, 500);
+
+  /* ---------------- Controls wiring ---------------- */
+  function readInputItems(){
+    var items = parseInput(els.urlInput.value);
+    if(items.length === 0){
+      toast("無法辨識這個連結，請貼上 YouTube 影片／直播／播放清單連結");
+      els.urlInput.focus();
+      return null;
+    }
+    return items;
+  }
+  $("playNowBtn").addEventListener("click", function(){
+    var items = readInputItems(); if(!items) return;
+    els.urlInput.value = "";
+    playNow(items);
+  });
+  $("addQueueBtn").addEventListener("click", function(){
+    var items = readInputItems(); if(!items) return;
+    els.urlInput.value = "";
+    addToQueue(items);
+  });
+  els.urlInput.addEventListener("keydown", function(ev){
+    if(ev.key === "Enter"){ ev.preventDefault(); $("playNowBtn").click(); }
+  });
+  $("pasteBtn").addEventListener("click", function(){
+    if(navigator.clipboard && navigator.clipboard.readText){
+      navigator.clipboard.readText().then(function(text){
+        if(text){ els.urlInput.value = text.trim(); toast("已貼上，按「立即播放」"); }
+        else toast("剪貼簿是空的");
+      }).catch(function(){
+        els.urlInput.focus();
+        toast("無法自動讀取剪貼簿，請長按輸入框貼上");
+      });
+    }else{
+      els.urlInput.focus();
+      toast("請長按輸入框貼上連結");
+    }
+  });
+
+  $("playPauseBtn").addEventListener("click", function(){
+    if(!currentItem()){ toast("先貼上連結或點跨年直播"); return; }
+    if(!playerReady){ pendingAutoplay = true; toast("播放器載入中…"); return; }
+    try{
+      var st = player.getPlayerState();
+      if(st === YT.PlayerState.PLAYING) player.pauseVideo();
+      else player.playVideo();
+    }catch(e){}
+  });
+  $("nextBtn").addEventListener("click", function(){ nextInQueue(false); });
+  $("prevBtn").addEventListener("click", prevInQueue);
+  els.loopBtn.addEventListener("click", function(){
+    state.loop = !state.loop;
+    if(playerReady && player.setLoop){ try{ player.setLoop(state.loop); }catch(e){} }
+    syncOptionButtons(); save();
+    toast(state.loop ? "循環播放：開" : "循環播放：關");
+  });
+  els.fillBtn.addEventListener("click", function(){
+    state.fill = !state.fill;
+    syncOptionButtons(); save();
+    requestAnimationFrame(updateSizeBadge);
+    toast(state.fill ? "填滿整個畫面（裁切，無黑邊）" : "16:9 等比顯示（可能有黑邊）");
+  });
+  /* Collapsible drawer: closed by default so the video fills the
+     viewport; opening slides the panel over the video (stage size
+     never changes). Focus follows the drawer: opening lands on the
+     first shortcut, closing returns to the floating button, so the
+     knob can always open and close it. */
+  function panelIsOpen(){ return document.body.classList.contains("panel-open"); }
+  function openPanel(){
+    document.body.classList.add("panel-open");
+    els.panel.removeAttribute("inert");
+    els.panel.setAttribute("aria-hidden", "false");
+    els.showPanelBtn.setAttribute("aria-expanded", "true");
+    focusFirstShortcut();
+    requestAnimationFrame(updateSizeBadge);
+  }
+  function closePanel(){
+    document.body.classList.remove("panel-open");
+    els.panel.setAttribute("inert", "");
+    els.panel.setAttribute("aria-hidden", "true");
+    els.showPanelBtn.setAttribute("aria-expanded", "false");
+    focusEl(els.showPanelBtn);
+    requestAnimationFrame(updateSizeBadge);
+  }
+  function togglePanel(){ if(panelIsOpen()) closePanel(); else openPanel(); }
+  $("theaterBtn").addEventListener("click", closePanel);
+  $("panelScrim").addEventListener("click", closePanel);
+  $("fullscreenBtn").addEventListener("click", function(){
+    var target = els.stage;
+    if(document.fullscreenElement){
+      document.exitFullscreen().catch(function(){});
+      return;
+    }
+    if(target.requestFullscreen){
+      target.requestFullscreen().catch(function(){
+        closePanel();
+        toast("此瀏覽器不支援全螢幕，已收合設定、影片滿版");
+      });
+    }else{
+      closePanel();
+      toast("已收合設定，影片滿版");
+    }
+  });
+  $("hidePanelBtn").addEventListener("click", closePanel);
+  els.showPanelBtn.addEventListener("click", openPanel);
+  $("errorNextBtn").addEventListener("click", function(){
+    hideError(); nextInQueue(false);
+  });
+
+  els.clearQueueBtn.addEventListener("click", function(){
+    if(state.queue.length === 0) return;
+    if(!clearArmed){
+      clearArmed = true;
+      els.clearQueueBtn.textContent = "確定清空？";
+      els.clearQueueBtn.classList.add("danger-confirm");
+      clearTimer = setTimeout(resetClearBtn, 3000);
+      return;
+    }
+    clearTimeout(clearTimer); resetClearBtn();
+    state.queue = []; state.currentIndex = -1; state.savedTime = 0;
+    if(playerReady && player.stopVideo){ try{ player.stopVideo(); }catch(e){} }
+    setPlayButton(false);
+    renderQueue(); updateNowPlaying(); save();
+    toast("清單已清空");
+  });
+  function resetClearBtn(){
+    clearArmed = false;
+    els.clearQueueBtn.textContent = "清空";
+    els.clearQueueBtn.classList.remove("danger-confirm");
+  }
+
+  /* ---------------- Shortcut editor ---------------- */
+  function openEditor(sc){
+    editingShortcutUid = sc ? sc.uid : null;
+    els.modalTitle.textContent = sc ? "編輯捷徑" : "新增捷徑";
+    els.scName.value = sc ? sc.name : "";
+    els.scUrl.value = sc ? sc.url : "";
+    els.scDeleteBtn.style.display = sc ? "grid" : "none";
+    els.modal.classList.add("show");
+    setTimeout(function(){ els.scName.focus(); }, 60);
+  }
+  function closeEditor(){
+    els.modal.classList.remove("show");
+    var uidWas = editingShortcutUid;
+    editingShortcutUid = null;
+    // Return knob focus to the shortcut that was being edited.
+    var idx = -1;
+    for(var i = 0; i < state.shortcuts.length; i++){
+      if(state.shortcuts[i].uid === uidWas){ idx = i; break; }
+    }
+    var btns = els.shortcuts.querySelectorAll(".shortcut");
+    if(idx >= 0 && btns[idx]) focusEl(btns[idx]);
+    else if(uidWas && btns.length) focusEl(btns[0]);
+    else focusEl($("addShortcutBtn"));
+  }
+  $("addShortcutBtn").addEventListener("click", function(){
+    if(state.shortcuts.length >= 8){ toast("捷徑最多 8 個，先刪除不用的"); return; }
+    openEditor(null);
+  });
+  els.editShortcutsBtn.addEventListener("click", function(){
+    editMode = !editMode;
+    renderShortcuts();
+    if(editMode) toast("點任一捷徑進行編輯");
+  });
+  $("scCancelBtn").addEventListener("click", closeEditor);
+  els.modal.addEventListener("click", function(ev){
+    if(ev.target === els.modal) closeEditor();
+  });
+  $("scSaveBtn").addEventListener("click", function(){
+    var name = els.scName.value.trim();
+    var url = els.scUrl.value.trim();
+    if(!name){ toast("請輸入捷徑名稱"); els.scName.focus(); return; }
+    if(url && parseInput(url).length === 0){
+      toast("連結無法辨識，請貼上 YouTube 連結");
+      els.scUrl.focus(); return;
+    }
+    if(editingShortcutUid){
+      for(var i = 0; i < state.shortcuts.length; i++){
+        if(state.shortcuts[i].uid === editingShortcutUid){
+          state.shortcuts[i].name = name;
+          state.shortcuts[i].url = url;
+          state.shortcuts[i].note = "";
+        }
+      }
+    }else{
+      state.shortcuts.push({ uid: uid(), name: name, url: url });
+    }
+    editMode = false;
+    closeEditor(); renderShortcuts(); save();
+    toast("捷徑已儲存");
+  });
+  els.scDeleteBtn.addEventListener("click", function(){
+    state.shortcuts = state.shortcuts.filter(function(s){ return s.uid !== editingShortcutUid; });
+    editMode = false;
+    closeEditor(); renderShortcuts(); save();
+    toast("捷徑已刪除");
+  });
+
+  /* ---------------- Keyboard / knob ----------------
+     Arrow keys move focus spatially, Tab / wheel move sequentially,
+     Enter / Space activates the focused control. While typing in a
+     text field, arrows and Space keep their normal editing behaviour;
+     only Tab (and Escape in the editor) are intercepted. */
+  document.addEventListener("keydown", function(ev){
+    var key = ev.key || "";
+    diag("key: " + (key === " " ? "Space" : key));
+
+    if(key === "Tab"){
+      ev.preventDefault();
+      moveFocusSequential(ev.shiftKey ? -1 : 1, true);
+      return;
+    }
+    if(key === "Escape" && els.modal.classList.contains("show")){
+      closeEditor();
+      return;
+    }
+    if(key === "Escape" && panelIsOpen()){
+      ev.preventDefault();
+      closePanel();
+      return;
+    }
+    // Media keys some head units / steering-wheel controls send.
+    if(key === "MediaPlayPause"){ ev.preventDefault(); $("playPauseBtn").click(); return; }
+    if(key === "MediaTrackNext"){ ev.preventDefault(); nextInQueue(false); return; }
+    if(key === "MediaTrackPrevious"){ ev.preventDefault(); prevInQueue(); return; }
+
+    if(isTextField(ev.target)) return; // typing: arrows/Space edit text
+
+    var active = document.activeElement;
+    var activeIsControl = active && (active.tagName === "BUTTON" ||
+      (active.classList && active.classList.contains("q-item")));
+
+    switch(key){
+      case "ArrowUp":    ev.preventDefault(); moveFocusDirection(0, -1); break;
+      case "ArrowDown":  ev.preventDefault(); moveFocusDirection(0, 1); break;
+      case "ArrowLeft":  ev.preventDefault(); moveFocusDirection(-1, 0); break;
+      case "ArrowRight": ev.preventDefault(); moveFocusDirection(1, 0); break;
+      case "PageDown":   ev.preventDefault(); moveFocusSequential(4, false); break;
+      case "PageUp":     ev.preventDefault(); moveFocusSequential(-4, false); break;
+      case "Home": {
+        ev.preventDefault();
+        var homeList = focusables(false);
+        if(homeList.length) focusEl(homeList[0]);
+        break;
+      }
+      case "End": {
+        ev.preventDefault();
+        var endList = focusables(false);
+        if(endList.length) focusEl(endList[endList.length - 1]);
+        break;
+      }
+      case "Enter":
+      case "Select":
+        // Buttons fire click natively on Enter; queue rows need a hand.
+        if(active && active.classList && active.classList.contains("q-item")){
+          ev.preventDefault();
+          active.click();
+        }else if(key === "Select" && activeIsControl){
+          ev.preventDefault();
+          active.click();
+        }
+        break;
+      case " ":
+        ev.preventDefault();
+        if(activeIsControl) active.click();
+        else $("playPauseBtn").click();
+        break;
+      default:
+        if(els.modal.classList.contains("show")) break;
+        if(key === "n" || key === "N") nextInQueue(false);
+        else if(key === "p" || key === "P") prevInQueue();
+        else if(key === "f" || key === "F") $("fullscreenBtn").click();
+        else if(key === "t" || key === "T") togglePanel();
+    }
+  });
+  // Space activates on keydown above; stop the native keyup click so
+  // a focused button is not triggered twice.
+  document.addEventListener("keyup", function(ev){
+    if(ev.key === " " && !isTextField(ev.target)) ev.preventDefault();
+  });
+
+  /* Wheel = knob rotation on some head units: accumulate small deltas
+     (trackpads, fine detents) and step focus once per ~50 units. */
+  window.addEventListener("wheel", function(ev){
+    var delta = Math.abs(ev.deltaY) >= Math.abs(ev.deltaX) ? ev.deltaY : ev.deltaX;
+    diag("wheel: " + (delta > 0 ? "+" : "") + Math.round(delta));
+    ev.preventDefault();
+    wheelAccum += delta;
+    clearTimeout(wheelTimer);
+    wheelTimer = setTimeout(function(){ wheelAccum = 0; }, 400);
+    if(Math.abs(wheelAccum) >= 50){
+      moveFocusSequential(wheelAccum > 0 ? 1 : -1, false);
+      wheelAccum = 0;
+    }
+  }, { passive: false });
+
+  window.addEventListener("touchstart", function(){ diag("touch"); }, { passive: true });
+
+  /* ---------------- Window size badge ---------------- */
+  function updateSizeBadge(){
+    var w = window.innerWidth, h = window.innerHeight;
+    var ratio = (w / h);
+    var ratioText = ratio >= 2.4 ? "超寬" : ratio >= 1.7 ? "寬螢幕" : ratio >= 1.2 ? "橫向" : "直向";
+    // Measure the YouTube iframe itself, not the shell: in fill mode
+    // it is deliberately larger than the window (cover + crop), which
+    // is exactly what proves the picture fills the frame.
+    var frame = document.querySelector("#playerShell iframe") || $("player");
+    var rect = frame ? frame.getBoundingClientRect() : null;
+    var videoText = (rect && rect.width > 0)
+      ? " · 影片 <b>" + Math.round(rect.width) + " × " + Math.round(rect.height) + "</b>"
+      : "";
+    els.sizeBadge.innerHTML = "視窗 <b>" + w + " × " + h + "</b> · " + ratioText + videoText +
+      " · " + (state.fill ? "填滿" : "等比");
+  }
+  window.addEventListener("resize", updateSizeBadge);
+  document.addEventListener("fullscreenchange", function(){ setTimeout(updateSizeBadge, 60); });
+  window.addEventListener("orientationchange", function(){ setTimeout(updateSizeBadge, 250); });
+
+  window.addEventListener("beforeunload", persistPosition);
+  document.addEventListener("visibilitychange", function(){
+    if(document.visibilityState === "hidden") persistPosition();
+  });
+
+  /* ---------------- Init ---------------- */
+  load();
+  syncOptionButtons();
+  renderQueue();
+  renderShortcuts();
+  updateNowPlaying();
+  updateSizeBadge();
+  // Drawer starts collapsed (video full-screen); knob focus starts
+  // on the floating 設定/選台 button so Enter opens the drawer.
+  focusEl(els.showPanelBtn);
+  state.queue.forEach(fetchTitle);
+
+  // Load the YouTube IFrame Player API.
+  var tag = document.createElement("script");
+  tag.src = "https://www.youtube.com/iframe_api";
+  tag.onerror = function(){
+    playbackState = "failed";
+    renderQueue();
+    showError("無法載入 YouTube 播放器，請檢查網路後重新整理頁面。");
+  };
+  document.head.appendChild(tag);
+  setTimeout(function(){
+    if(!playerReady){
+      showError("YouTube 播放器載入較久，請確認車機網路連線；若一直無法播放，請重新整理頁面。");
+    }
+  }, 12000);
+})();
+</script>
 </body>
 </html>
