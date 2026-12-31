@@ -188,86 +188,9 @@
     <div id="split-divider" title="拖曳調整寬度（雙擊回復 60/40）" class="shrink-0 w-3 mx-1 cursor-col-resize flex items-center justify-center touch-none select-none"><div class="w-1.5 h-24 rounded-full bg-slate-600 hover:bg-sky-400"></div></div>
 
     <!-- 右側面板: YouTube 車用影音播放器 -->
-    <section id="yt-panel" class="flex-1 min-w-0 h-full bg-[#131720] rounded-2xl border border-slate-800/90 p-3.5 flex flex-col justify-between shadow-2xl relative">
+    <section id="yt-panel" class="flex-1 min-w-0 h-full bg-black rounded-2xl border border-slate-800/90 overflow-hidden shadow-2xl relative">
       <button type="button" onclick="togglePanel('yt',false)" title="關閉 YouTube" class="knob-focusable absolute top-2 right-2 z-20 w-8 h-8 rounded-lg bg-slate-900/90 hover:bg-slate-700 border border-slate-700 text-slate-300 text-sm">✕</button>
-      
-      <!-- 播放清單快速切換列 -->
-      <div class="flex items-center justify-between gap-2 pb-2.5 border-b border-slate-800/80">
-        <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-          <button type="button" onclick="loadPlaylist(0)" id="pl-btn-0"
-            class="knob-focusable px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#c8102e] text-white transition whitespace-nowrap">
-            🎧 Lo-Fi 開車
-          </button>
-          <button type="button" onclick="loadPlaylist(1)" id="pl-btn-1"
-            class="knob-focusable px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-300 transition whitespace-nowrap">
-            🎵 華語精選
-          </button>
-          <button type="button" onclick="loadPlaylist(2)" id="pl-btn-2"
-            class="knob-focusable px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-300 transition whitespace-nowrap">
-            🎙️ 科技新聞
-          </button>
-        </div>
-
-        <!-- 自訂貼上 YouTube 網址/ID -->
-        <button type="button" onclick="toggleCustomYtBar()" title="輸入自訂 YouTube 影片 ID"
-          class="knob-focusable p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 shrink-0">
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
-        </button>
-      </div>
-
-      <!-- 隱藏式自訂 YouTube ID 輸入列 -->
-      <div id="custom-yt-bar" class="hidden py-2 flex items-center gap-2">
-        <input id="yt-url-input" type="text" placeholder="貼上 YouTube 網址或影片 ID (例: jfKfPfyJRdk)"
-          class="knob-focusable flex-1 bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none" />
-        <button type="button" onclick="loadCustomVideo()"
-          class="knob-focusable px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-xs font-bold text-white">
-          載入
-        </button>
-      </div>
-
-      <!-- YouTube IFrame 嵌入式播放器容器 -->
-      <div class="relative w-full flex-1 my-2.5 rounded-xl overflow-hidden bg-black border border-slate-800">
-        <div id="yt-player-mount" class="w-full h-full"></div>
-      </div>
-
-      <!-- 車機大按鈕媒體控制列 (專為盲按與旋鈕操作設計) -->
-      <div class="pt-1">
-        <div class="flex items-center justify-between mb-2 px-1">
-          <div class="truncate pr-2">
-            <div class="text-[11px] text-slate-400">正在播放</div>
-            <div id="now-playing-title" class="text-xs sm:text-sm font-bold text-slate-100 truncate">
-              lofi hip hop radio 📚 - beats to relax/study to
-            </div>
-          </div>
-          <span class="text-[11px] px-2 py-0.5 rounded bg-slate-800 text-slate-400 border border-slate-700 shrink-0">
-            方向鍵 / Tab 模擬旋鈕
-          </span>
-        </div>
-
-        <div class="grid grid-cols-4 gap-2.5">
-          <!-- 上一首 -->
-          <button type="button" onclick="prevTrack()"
-            class="knob-focusable h-12 rounded-xl bg-slate-800/90 hover:bg-slate-700 active:scale-95 border border-slate-700/80 flex items-center justify-center text-slate-200 transition"
-            aria-label="上一首">
-            <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"/></svg>
-          </button>
-
-          <!-- 播放 / 暫停 (主按鈕) -->
-          <button type="button" onclick="togglePlayPause()" id="play-pause-btn"
-            class="knob-focusable col-span-2 h-12 rounded-xl bg-slate-100 hover:bg-white active:scale-95 text-slate-900 font-bold flex items-center justify-center gap-2 shadow-md transition"
-            aria-label="播放或暫停">
-            <svg id="play-icon" class="w-6 h-6" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
-            <span id="play-btn-text" class="text-sm">播放 / 暫停</span>
-          </button>
-
-          <!-- 下一首 -->
-          <button type="button" onclick="nextTrack()"
-            class="knob-focusable h-12 rounded-xl bg-slate-800/90 hover:bg-slate-700 active:scale-95 border border-slate-700/80 flex items-center justify-center text-slate-200 transition"
-            aria-label="下一首">
-            <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg>
-          </button>
-        </div>
-      </div>
+      <iframe src="https://ying310.github.io/Mazda3-youtube/" title="Mazda3 YouTube 播放頁" class="w-full h-full border-0" allow="autoplay; encrypted-media; fullscreen; picture-in-picture" allowfullscreen></iframe>
     </section>
 
     <button id="reopen-map" type="button" onclick="togglePanel('map',true)" class="knob-focusable hidden absolute left-4 bottom-4 z-30 px-4 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-sm font-bold shadow-xl">🗺 開啟地圖</button>
@@ -600,6 +523,7 @@
     let isPlaying = false;
 
     window.onYouTubeIframeAPIReady = function () {
+      if (!document.getElementById('yt-player-mount')) return;
       const initialTrack = playlists[0].tracks[0];
       ytPlayer = new YT.Player('yt-player-mount', {
         videoId: initialTrack.id,
