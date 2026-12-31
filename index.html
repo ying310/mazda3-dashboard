@@ -442,6 +442,18 @@
     .warning{display:none}
   }
 </style>
+
+<style>
+/* Right control panel with draggable divider (not overlay) */
+#yt-panel .app{display:flex;flex-direction:row}
+#yt-panel .stage{position:relative;inset:auto;flex:1 1 auto;min-width:0}
+#yt-panel .panel-scrim{display:none!important}
+#panel-divider{display:none;width:14px;flex:0 0 14px;cursor:col-resize;background:#1a2029;position:relative;z-index:41;touch-action:none}
+#panel-divider::after{content:"";position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:4px;height:64px;border-radius:4px;background:#ffb020}
+body.panel-open #panel-divider{display:block}
+#yt-panel .panel{position:relative;top:auto;right:auto;bottom:auto;flex:0 0 var(--panel-w,340px);width:var(--panel-w,340px);transform:none;visibility:visible;display:none;transition:none}
+body.panel-open #yt-panel .panel{display:flex}
+</style>
 </head>
 <body class="h-screen w-screen flex flex-col justify-between bg-[#0a0c10]">
 
@@ -608,6 +620,7 @@
 
   <!-- ===== Control drawer (overlay, closed by default) ===== -->
   <div class="panel-scrim" id="panelScrim" aria-hidden="true"></div>
+  <div id="panel-divider" title="拖曳調整面板寬度"></div>
   <aside class="panel" id="panel" aria-label="播放控制" aria-hidden="true" inert>
     <div class="panel-head">
       <span class="dot" aria-hidden="true"></span>
@@ -2298,23 +2311,30 @@
     if(ev.key === " " && !isTextField(ev.target)) ev.preventDefault();
   });
 
-  /* Wheel = knob rotation on some head units: accumulate small deltas
-     (trackpads, fine detents) and step focus once per ~50 units. */
-  window.addEventListener("wheel", function(ev){
-    var delta = Math.abs(ev.deltaY) >= Math.abs(ev.deltaX) ? ev.deltaY : ev.deltaX;
-    diag("wheel: " + (delta > 0 ? "+" : "") + Math.round(delta));
-    ev.preventDefault();
-    wheelAccum += delta;
-    clearTimeout(wheelTimer);
-    wheelTimer = setTimeout(function(){ wheelAccum = 0; }, 400);
-    if(Math.abs(wheelAccum) >= 50){
-      moveFocusSequential(wheelAccum > 0 ? 1 : -1, false);
-      wheelAccum = 0;
-    }
-  }, { passive: false });
+  /* wheel/scroll events removed */
 
   window.addEventListener("touchstart", function(){ diag("touch"); }, { passive: true });
 
+
+  /* Draggable divider between video and right control panel */
+  (function(){
+    var saved=parseInt(localStorage.getItem("mazda3-panel-w")||"",10);
+    if(saved>=220&&saved<=640)document.documentElement.style.setProperty("--panel-w",saved+"px");
+    var div=$("panel-divider"),dragging=false;
+    if(div){
+      div.addEventListener("pointerdown",function(ev){dragging=true;div.setPointerCapture(ev.pointerId);ev.preventDefault();});
+      div.addEventListener("pointermove",function(ev){
+        if(!dragging)return;
+        var w=Math.max(220,Math.min(640,window.innerWidth-ev.clientX));
+        document.documentElement.style.setProperty("--panel-w",w+"px");
+        localStorage.setItem("mazda3-panel-w",String(Math.round(w)));
+        updateSizeBadge();
+      });
+      div.addEventListener("pointerup",function(){dragging=false;});
+      div.addEventListener("dblclick",function(){document.documentElement.style.setProperty("--panel-w","340px");localStorage.setItem("mazda3-panel-w","340");});
+    }
+    openPanel();
+  })();
   /* ---------------- Window size badge ---------------- */
   function updateSizeBadge(){
     var w = window.innerWidth, h = window.innerHeight;
