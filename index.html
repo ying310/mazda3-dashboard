@@ -1312,8 +1312,8 @@ body.panel-open #yt-panel .panel{display:flex}
   "use strict";
 
   /* ---------------- State ---------------- */
-  var STORE_KEY = "mazda3-yt-player-v2";
-  var OLD_STORE_KEY = "mazda3-yt-player-v1";
+  var STORE_KEY = "mazda3-yt-player-v3";
+  var OLD_STORE_KEY = "mazda3-yt-player-cleared";
   var state = {
     queue: [],            // [{uid,type:'video'|'playlist',id,listId,title,failed}]
     currentIndex: -1,
@@ -1410,10 +1410,111 @@ body.panel-open #yt-panel .panel{display:flex}
       }catch(e){}
     }
     // First visit: seed one playable video + editable shortcut examples.
-    state.queue = [{
-      uid: uid(), type: "video", id: "jfKfPfyJRdk", listId: null,
-      title: "lofi hip hop radio — beats to relax/study to", failed: false
-    }];
+    var PRESET_SONGS = [
+      {"id": "exOumjmqCAU", "title": "陳華Hua Chen【我的貓會後空翻 My Cat Does A Backflip】Official MV"},
+      {"id": "QeKzfNfQEU8", "title": "陳華Hua Chen【第八大洋The Eighth Ocean】Official MV"},
+      {"id": "ljd9ISixsWo", "title": "[MV] 陳華 HuaChen【想和你看五月的晚霞 Sunset In May】feat. LCY呂植宇 | Official Music Video"},
+      {"id": "gHKKgzQmFII", "title": "[MV] 陳華 HuaChen【捨不得的時刻 Memorable Times】| Official Music Video"},
+      {"id": "_cTAlxWtmS4", "title": "陳華Hua Chen【如果我很平庸Perfectly Ordinary】Official MV"},
+      {"id": "WgOtTaAYtKU", "title": "派偉俊 Patrick Brasca & 陳華 Hua Chen【你沒等我去的舊金山 Unsent】Official MV"},
+      {"id": "n9Xdc50-HUg", "title": "陳華Hua Chen【減傷Hurt Less】Official MV"},
+      {"id": "C_URQRwSGmk", "title": "陳華 HuaChen【左邊的人 The Light on My Left】| Official Music Video"},
+      {"id": "YkE0va8XH1I", "title": "[MV] 陳華 HuaChen【WHY】| Official Music Video"},
+      {"id": "w8Ueu0-UzCY", "title": "[MV] 陳華 HuaChen【女孩子就是要被捧在手心 What A Girl Needs】| Official Music Video"},
+      {"id": "QsO__PU2L9Y", "title": "陳華 HuaChen【想和你看五月的晚霞：夏日續章 Sunset in May: A Summer Chapter】| LIVE in Sabah"},
+      {"id": "Xx10Zrb996k", "title": "王謙 Goatak & 陳華Hua Chen【你是＿ You are＿ 】 Official Music Video(4K)"},
+      {"id": "pNxj_QOf__4", "title": "陳華 HuaChen【在極度愛你的日子裡 Days of Profound Love for You】| Official Music Video"},
+      {"id": "jxNFqowwwCA", "title": "陳華 HuaChen【短暫的愛過我 Moment's Love】| Official Track Video"},
+      {"id": "UQukNQUbwSI", "title": "陳華 【這麼多年】 MV - 電影 “我想和你在一起” 插曲｜HuaChen【All These Years】(as featured in “Love Beside Me”)"},
+      {"id": "YacpC7sUXMM", "title": "Jess Lee 李佳薇〈strangers 甲乙丙丁〉Official Lyric Video"},
+      {"id": "aGlVMnvsSio", "title": "馬也_Crabbit - 海嶼你『我不知為何 瘋狂對你執著 我們之間的故事還不多』【動態歌詞MV】"},
+      {"id": "Vecx3H1oZus", "title": "女也 2：Herstory 2 with Mayday｜A-Lin [ 後來的我們 Here, After, Us ] Official Music Video（特別演出：陽光女子合唱團）"},
+      {"id": "BHI6nAq6o-0", "title": "DIOR大穎 \\u0026 郭家瑋TREVOR - 我以為我們會結婚 - （Official MV）"},
+      {"id": "UW1rK6f_b3Q", "title": "A-Lin〈花見〉- 劇集《我們的藍調時光》片頭曲 Official Music Video"},
+      {"id": "2E5Q1gam1rk", "title": "不情之請"},
+      {"id": "dRSZhZT6r-Y", "title": "Cosmos People 宇宙人 [ 沒有人像我一樣 No One Like You ] Official Music Video | 影集《欠妳的那場婚禮》主題曲"},
+      {"id": "XyNHhf1cklQ", "title": "DIOR大穎 - 欲落未落 Almost,But Still Here - (Official MV）"},
+      {"id": "p13tH7Etlzc", "title": "王艷薇 Evangeline -【離開我的依賴 Leaving】｜Official MV"},
+      {"id": "2eqgpUM4OSQ", "title": "徐佳瑩 LaLa Hsu【百年好合 Ever After】Official Music Video"},
+      {"id": "IkZFVOcahnQ", "title": "張遠 - 看著我的眼睛說『來 你看著我的眼睛說 你從沒愛過我，再看著我的眼睛說 你一點都不難過。』【高音質|動態歌詞】♫"},
+      {"id": "jeRu6h4XbUU", "title": "A-Lin《幸福在歌唱 Happiness Is Singing》Official Music Video - 電影《陽光女子合唱團》幸福版主題曲"},
+      {"id": "K1l9srNAeJw", "title": "韋禮安 WeiBird - \\\"失戀一萬次 10,000 Heartbreaks\\\" Official Music Video"},
+      {"id": "i5YRIjxyJP8", "title": "盧廣仲 Crowd Lu【太陽與地球 Sun \\u0026 Earth】Official Video"},
+      {"id": "785sf7xodmY", "title": "黃奇斌 Ng KiPin - 若無你我欲去佗位 How Do I Go On Without You｜Official Music Video｜《96分鐘》電影主題曲"},
+      {"id": "CSbknnbfSpo", "title": "五月天阿信 Ashin [ 棠棣賦 Blood Beyond Blood ] Official Music Video｜電視劇《兩京十五日》主題曲 / 片頭曲"},
+      {"id": "8MG--WuNW1Y", "title": "韋禮安 WeiBird《如果可以 Red Scarf》MV - 電影「月老」主題曲導演親剪音樂視角版"},
+      {"id": "YJfHuATJYsQ", "title": "周杰倫 Jay Chou【擱淺 Step Aside】-Official Music Video"},
+      {"id": "gUda9Vm1w8o", "title": "LBI利比（時柏塵）- 跳樓機『我刪訪問記錄的時候有多慌張，他會看見嗎曾經只有我能看的模樣。』【動態歌詞 | Pinyin Lyrics】【AWALK MUSIC】"},
+      {"id": "flBsWg14Rgc", "title": "Like Sunny Days, Like Rainy Days 像晴天像雨天 (電視劇《難哄The First Frost》心動曲) - 汪蘇瀧Silence.W"},
+      {"id": "DYptgVvkVLQ", "title": "周杰倫 Jay Chou【晴天 Sunny Day】-Official Music Video"},
+      {"id": "RtH0BAbUalk", "title": "田馥甄  Hebe Tien〈無人知曉 Untold〉Official Music Video"},
+      {"id": "gdNhd66bN3Q", "title": "女也 2：Herstory 2 with Mayday｜告五人犬青 Accusefive Quan Qing [ 入陣曲 Song of battle ] Official Music Video"},
+      {"id": "M51G7ZtFUlI", "title": "徐佳瑩 LaLa Hsu【聲音的隱喻 Between Sounds】Official Music Video"},
+      {"id": "vGqpGFH3vh8", "title": "A-Lin《摯友 Best Friend》Official Music Video"},
+      {"id": "1yBjFEpG3xQ", "title": "田馥甄 Hebe Tien〈要去什麼地方 The Land of Maybe〉Official Music Video"},
+      {"id": "1q-rNAzye8U", "title": "曾沛慈 Pets Tseng〈數到十 Count to Ten〉Official Music Video"},
+      {"id": "ZGB_lJav4co", "title": "信 (蘇見信)〈開始到最後〉-  劇集《我們的藍調時光》插曲 Official Music Video"},
+      {"id": "S0ZZsE_6R30", "title": "于冬然單曲 |『有一种遗憾叫我们』"},
+      {"id": "QcaS_hsuQyc", "title": "大船"},
+      {"id": "3hLESh77fSg", "title": "理想混蛋 Bestards【離開的一路上 Farewell】Official Music Video"},
+      {"id": "N9XgnvGaZxk", "title": "盧盧快閉嘴 - 字字句句『他字字未提喜歡你 你句句都是我願意』【Lyrics Video】"},
+      {"id": "ktj1teRX4L0", "title": "A-Lin \\u0026 陳勢安 Andrew Tan《No More Cry》Official Music Video - 原創影集《重生密碼》片尾曲"},
+      {"id": "mpNKrWUhcy8", "title": "艾薇Ivy〈不愛就不愛 Let Love Slip Away〉Official Music Video"},
+      {"id": "_sQSXwdtxlY", "title": "【我的少女時代 Our Times】Movie Theme Song - 田馥甄 Hebe Tien《小幸運 A Little Happiness》Official MV"},
+      {"id": "WkWkGrcyCzw", "title": "洪佩瑜 Pei-Yu Hung〈再見的時候 Till We Meet Again〉Official Music Video - 電影《陽光女子合唱團》再見版主題曲"},
+      {"id": "ND-kh4EJdC4", "title": "一念(電視劇《逐玉》插曲) - 張紫寧 李鑫一 | A Heartbeat's Turn (by Winnie Zhang \\u0026 Rex Li), 『Pursuit of Jade』 OST"},
+      {"id": "7io1L4AkXjU", "title": "小阿七 - 從前說 『后來你把我歸還人海 哭著說欠我的未來 下輩子再愛』【Lyrics Video】"},
+      {"id": "GWO5pqEy-X0", "title": "陳華Hua Chen【陪你到這 I’ll Go This Far】Official MV"},
+      {"id": "kYhh1PpsOg4", "title": "周杰倫 Jay Chou【珊瑚海 Coral Sea (feat. 梁心頤 Lara)】-Official Music Video"},
+      {"id": "ccviI2q9HTE", "title": "【影視劇ost】劉宇寧 | 她《早春晴朗》電視劇欒念人物曲\\u0026片頭曲 The Early Spring OST #井柏然 #孫千 #lyrics #早春晴朗"},
+      {"id": "X06y7ZuT7_Y", "title": "曾瑋中『必巡』／Official Music Video／收錄在曾瑋中『總會有一工』專輯"},
+      {"id": "cY8kMErsx3w", "title": "女也 2：Herstory 2 with Mayday｜劉雨昕 XIN LIU [ 倔強 Persistence ] Official Music Video"},
+      {"id": "GsKbnsUN2RE", "title": "HEBE TIEN 田馥甄 [你就不要想起我 You Better Not Think About Me] Official MV HD"},
+      {"id": "OkTlYjO6SNY", "title": "DIOR大穎 \\u0026 郭家瑋TREVOR KUO - 過了幾天（合唱版) - （Official MV）"},
+      {"id": "fJWN7wtvaJ0", "title": "HEBE TIEN 田馥甄 [愛著愛著就永遠 Forever Love] Official MV HD"},
+      {"id": "vEEpj8fTKwY", "title": "Karencici -  愛你但說不出口 (Official Music Video)"},
+      {"id": "MyXnSUWHyCw", "title": "燕子"},
+      {"id": "jFrJtmakn-M", "title": "【顏社】二十一週年紀念單曲 - K21 Cypher：饒舌歌 K21 Cypher: Rap Is…"},
+      {"id": "EjUjYBNrF_o", "title": "言承旭 Jerry Yan [ 失眠信 Sleepless Letter ] Official Music Video"},
+      {"id": "rNNhHNKMHUI", "title": "塵埃"},
+      {"id": "GoHXjIC71t4", "title": "女也 2：Herstory 2 with Mayday｜竇靖童 Leah Dou [ 擁抱 Embrace ] Official Music Video"},
+      {"id": "ouUflVc0i1g", "title": "徐暐翔Vash Hsu - '淚海 Sea of Tears' Official Live Music Video"},
+      {"id": "cjRv6n-_uNA", "title": "GX (鼓鼓 呂思緯、蕭秉治) x Tilly Birds [ All I Need Is Your Love ] Official Music Video"},
+      {"id": "K2JBP5wkaFI", "title": "純友誼"},
+      {"id": "Ov0uxBjb0dA", "title": "Patti 蔡宥綺【始終年輕 Locked In Time】Official Music Video(4K)"},
+      {"id": "ChdCN-RrKxo", "title": "温嵐 Landy Wen 《Ducati (海風)》Official Music Video"},
+      {"id": "YdttkoUQ7n0", "title": "A-Lin〈我很瘋也可以鬧 Crazy? So what!〉Official Music Video"},
+      {"id": "1gwapPipAVs", "title": "遺失的靈魂"},
+      {"id": "4qXWam24vJ0", "title": "裝置藝術"},
+      {"id": "1jHjIysy_Sg", "title": "gareth.t - 心動一半 (official video)"},
+      {"id": "9YeSyUki4zk", "title": "天晴[After The Rain]Official MV"},
+      {"id": "VUeF0LfoSyI", "title": "捂著心跳"},
+      {"id": "fJuw7Dx8UOI", "title": "KAXA【SiGN】𝐎𝐟𝐟𝐢𝐜𝐢𝐚𝐥 𝐌𝐮𝐬𝐢𝐜 𝐕𝐢𝐝𝐞𝐨"},
+      {"id": "T7l-8YwS44I", "title": "嗯"},
+      {"id": "mLoJ8PYnZ3w", "title": "You'll See (Remastered 2026)"},
+      {"id": "0hU_tfjchJc", "title": "軟糖"},
+      {"id": "MRUozyyIz6E", "title": "任賢齊 Richie Jen [ 將要離開你（2026）] Official Music Video｜電影《高寮大劫》主題曲"},
+      {"id": "fQNu1C_Jodo", "title": "周祖安 Zu An - 'Sunrise' Official Music Video"},
+      {"id": "us-Kwk_-XCE", "title": "【聲生不息•天涯共此時 EP03】好不容易 (Live) - 毛不易/曾沛慈#聲生不息 #天涯共此時 #聲生不息天涯共此時 #好不容易#毛不易#曾沛慈"},
+      {"id": "D8CeHaMG1X0", "title": "嘿"},
+      {"id": "MbZLSm5VXto", "title": "爛塗的愛"},
+      {"id": "LLlELinZZwE", "title": "两个人的故事 黄之琳 Mckayla H"},
+      {"id": "s6-hGBYyKfE", "title": "Vivian 徐若瑄《莫等以後 Before It’s Too Late feat. 蕭煌奇 Ricky Hsiao》Official Music Video (電影《辛亥隧道》主題曲)"},
+      {"id": "BI8rHGF6SfA", "title": "愛氧化碳"},
+      {"id": "cpnT0yMrv0I", "title": "錙銖人"},
+      {"id": "JIPvo9A-Siw", "title": "拔腿就跑"},
+      {"id": "3dRzqf_E3Gw", "title": "下樓記"},
+      {"id": "uQAm8fcySqU", "title": "不無非"},
+      {"id": "4RzRwR3aRu4", "title": "Love Anywhere"},
+      {"id": "YTRGuQzkFGU", "title": "霧"},
+      {"id": "v31f5SHL9G8", "title": "海海人生"},
+      {"id": "nfyJU0IkUps", "title": "餓醒的我們"},
+      {"id": "D8XyQ_mtMs0", "title": "You"},
+      {"id": "3XnFy-PJjxQ", "title": "Shake it , MaMa"}
+    ];
+    state.queue = PRESET_SONGS.map(function(s){
+      return { uid: uid(), type: "video", id: s.id, listId: null, title: s.title, failed: false };
+    });
     state.currentIndex = 0;
     state.shortcuts = defaultShortcuts();
     save();
