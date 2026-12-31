@@ -554,13 +554,6 @@
         showToast('路線規劃失敗：' + (e && e.message ? e.message : e) + '（請確認已啟用 Routes API）');
       }
     }
-        document.getElementById('external-nav-btn').href =
-          'https://www.google.com/maps/dir/?api=1&destination=' +
-          encodeURIComponent(leg.end_location.lat() + ',' + leg.end_location.lng()) +
-          '&travelmode=driving&dir_action=navigate';
-        showToast('已規劃路線：' + leg.distance.text + '，約 ' + dur.text);
-      });
-    }
 
     /* =====================================================================
        5. YouTube IFrame Player API 與歌單控制
