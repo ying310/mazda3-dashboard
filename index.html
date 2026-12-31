@@ -410,12 +410,7 @@
       mapRouteSeed++;
       showToast(`已規劃路線前往：${name}`);
 
-      // 若已載入真實 Google Maps，同步移動中心點
-      if (realGoogleMap && window.google) {
-        const pos = { lat, lng };
-        realGoogleMap.panTo(pos);
-        if (realMapMarker) realMapMarker.setPosition(pos);
-      }
+      if (realGoogleMap && window.google) planRoute({ lat, lng }, name);
     }
 
     // 自訂搜尋框輸入目的地
@@ -436,6 +431,8 @@
 
       mapRouteSeed++;
       showToast(`已更新導航目標：${val}`);
+      if (realGoogleMap && window.google) planRoute(val, val);
+      else showToast('尚未載入 Google Maps：點右上「API 設定」輸入 Key 後即可規劃真實路線');
     }
 
     /* =====================================================================
@@ -458,7 +455,7 @@
       showToast('正在載入 Google Maps JS SDK...');
 
       const script = document.createElement('script');
-      script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(key)}&callback=initRealGoogleMap`;
+      script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(key)}&libraries=places&callback=initRealGoogleMap`;
       script.async = true;
       script.onerror = () => showToast('Google Maps 載入失敗，請檢查 API Key 是否正確');
       document.head.appendChild(script);
@@ -488,8 +485,64 @@
         title: '目的地'
       });
 
-      showToast('已成功切換為即時 Google Maps！');
+      directionsService = new google.maps.DirectionsService();
+      directionsRenderer = new google.maps.DirectionsRenderer({
+        map: realGoogleMap, suppressMarkers: false,
+        polylineOptions: { strokeColor: '#38bdf8', strokeWeight: 6, strokeOpacity: 0.95 }
+      });
+      // 目的地自動完成（Places API）
+      if (google.maps.places) {
+        const ac = new google.maps.places.Autocomplete(document.getElementById('dest-input'),
+          { componentRestrictions: { country: 'tw' }, fields: ['name','formatted_address','geometry'] });
+        ac.addListener('place_changed', () => {
+          const place = ac.getPlace();
+          const label = place.name || place.formatted_address || document.getElementById('dest-input').value;
+          document.getElementById('hud-dest-name').textContent = label;
+          if (place.geometry && place.geometry.location) planRoute(place.geometry.location, label);
+        });
+      }
+      // 持續定位：自己的位置標記
+      if (navigator.geolocation) {
+        navigator.geolocation.watchPosition(pos => {
+          myPosition = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+          if (!myMarker) {
+            myMarker = new google.maps.Marker({ position: myPosition, map: realGoogleMap, title: '目前位置',
+              icon: { path: google.maps.SymbolPath.CIRCLE, scale: 8, fillColor: '#10b981', fillOpacity: 1, strokeColor: '#ffffff', strokeWeight: 2 } });
+          } else myMarker.setPosition(myPosition);
+        }, () => {}, { enableHighAccuracy: true, maximumAge: 5000 });
+      }
+      showToast('已成功切換為即時 Google Maps！輸入目的地按「規劃」即可畫路線');
     };
+
+    let directionsService = null, directionsRenderer = null, myPosition = null, myMarker = null;
+
+    // 規劃駕車路線：起點用目前定位，沒有定位就用桃園蘆竹住家附近
+    function planRoute(destination, label) {
+      if (!directionsService) { showToast('Google Maps 尚未載入完成'); return; }
+      const origin = myPosition || { lat: 25.055, lng: 121.295 };
+      directionsService.route({
+        origin, destination, travelMode: google.maps.TravelMode.DRIVING,
+        drivingOptions: { departureTime: new Date(), trafficModel: 'bestguess' }
+      }, (result, status) => {
+        if (status !== 'OK') { showToast('路線規劃失敗：' + status + '（請確認已啟用 Directions API）'); return; }
+        directionsRenderer.setDirections(result);
+        const leg = result.routes[0].legs[0];
+        document.getElementById('hud-dest-name').textContent = label;
+        document.getElementById('hud-distance').textContent = leg.distance.text;
+        const dur = leg.duration_in_traffic || leg.duration;
+        document.getElementById('hud-eta').textContent = dur.text;
+        if (leg.steps && leg.steps[0]) {
+          const tmp = document.createElement('div');
+          tmp.innerHTML = leg.steps[0].instructions;
+          document.getElementById('hud-instruction').textContent = tmp.textContent;
+        }
+        document.getElementById('external-nav-btn').href =
+          'https://www.google.com/maps/dir/?api=1&destination=' +
+          encodeURIComponent(leg.end_location.lat() + ',' + leg.end_location.lng()) +
+          '&travelmode=driving&dir_action=navigate';
+        showToast('已規劃路線：' + leg.distance.text + '，約 ' + dur.text);
+      });
+    }
 
     /* =====================================================================
        5. YouTube IFrame Player API 與歌單控制
@@ -646,7 +699,7 @@
       if (savedKey) {
         document.getElementById('gmaps-api-key-input').value = savedKey;
         const script = document.createElement('script');
-        script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(savedKey)}&callback=initRealGoogleMap`;
+        script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(savedKey)}&libraries=places&callback=initRealGoogleMap`;
         script.async = true;
         script.onerror = () => showToast('已儲存的 Google Maps Key 載入失敗，請檢查 Key 是否正確');
         document.head.appendChild(script);
