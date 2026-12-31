@@ -632,6 +632,8 @@ body.panel-open #yt-panel .panel{display:flex}
         <div class="sub">影片滿版 · 設定收合</div>
       </div>
       <div class="head-spacer"></div>
+      <button type="button" class="icon-btn" id="panelNarrowBtn" title="面板變窄">−</button>
+      <button type="button" class="icon-btn" id="panelWideBtn" title="面板變寬">＋</button>
       <button type="button" class="icon-btn" id="hidePanelBtn" aria-label="收合設定，影片滿版" title="收合設定，影片滿版">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
       </button>
@@ -2444,6 +2446,15 @@ body.panel-open #yt-panel .panel{display:flex}
       div.addEventListener("dblclick",function(){document.documentElement.style.setProperty("--panel-w","340px");localStorage.setItem("mazda3-panel-w","340");});
     }
     openPanel();
+  })();
+
+  (function(){
+    function setW(w){w=Math.max(220,Math.min(640,w));document.documentElement.style.setProperty("--panel-w",w+"px");localStorage.setItem("mazda3-panel-w",String(Math.round(w)));updateSizeBadge();}
+    function curW(){return parseInt(getComputedStyle(document.documentElement).getPropertyValue("--panel-w"))||340;}
+    var nb=$("panelNarrowBtn"),wb=$("panelWideBtn"),div=$("panel-divider");
+    if(nb)nb.addEventListener("click",function(){setW(curW()-60);});
+    if(wb)wb.addEventListener("click",function(){setW(curW()+60);});
+    if(div)div.addEventListener("click",function(){var w=curW();setW(w<300?340:w<420?480:260);});
   })();
   /* ---------------- Window size badge ---------------- */
   function updateSizeBadge(){
