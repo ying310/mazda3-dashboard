@@ -146,6 +146,14 @@
   .empty-state h2{margin:0 0 8px;font-size:clamp(20px,3cqw,32px);font-weight:900;letter-spacing:.02em}
   .empty-state p{margin:0 auto;max-width:520px;color:var(--muted);font-size:clamp(13px,1.4cqw,16px);line-height:1.7}
 
+  .lyrics-bar{
+    position:absolute;left:50%;bottom:18px;transform:translateX(-50%);z-index:7;
+    width:min(92%,900px);text-align:center;pointer-events:none;
+    text-shadow:0 2px 10px rgba(0,0,0,.95),0 0 22px rgba(0,0,0,.8);
+  }
+  .lyrics-bar .lyr-cur{font-size:clamp(20px,3.2cqw,36px);font-weight:900;color:#fff;line-height:1.35}
+  .lyrics-bar .lyr-next{font-size:clamp(14px,2cqw,22px);font-weight:700;color:rgba(255,255,255,.62);line-height:1.4;margin-top:2px}
+  .lyrics-bar.hidden{display:none}
   .hud-bottom-left{
     position:absolute;left:12px;bottom:12px;z-index:6;
     display:flex;flex-direction:column;align-items:flex-start;gap:6px;
@@ -615,6 +623,11 @@ body.panel-open #yt-panel .panel{display:flex}
       設定/選台
     </button>
 
+    <div class="lyrics-bar hidden" id="lyricsBar" aria-live="off">
+      <div class="lyr-cur" id="lyrCur"></div>
+      <div class="lyr-next" id="lyrNext"></div>
+    </div>
+
     <div class="hud-bottom-left">
       <div class="knob-diag" id="knobDiag" title="最近收到的鍵盤／旋鈕／滾輪／觸控事件">旋鈕測試：轉動旋鈕看這裡有沒有反應</div>
       <div class="size-badge" id="sizeBadge" title="目前視窗尺寸">視窗 <b>— × —</b></div>
@@ -686,6 +699,10 @@ body.panel-open #yt-panel .panel{display:flex}
       <button type="button" class="opt-btn" id="shuffleBtn" aria-pressed="false" title="隨機播放下一首">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 3h5v5"/><path d="M4 20 21 3"/><path d="M21 16v5h-5"/><path d="m15 15 6 6"/><path d="M4 4l5 5"/></svg>
         隨機
+      </button>
+      <button type="button" class="opt-btn on" id="lyricsBtn" aria-pressed="true" title="顯示同步歌詞（抓不到歌詞的歌不會顯示）">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h13"/></svg>
+        歌詞
       </button>
       <button type="button" class="opt-btn on" id="fillBtn" aria-pressed="true" title="填滿整個畫面（裁切、無黑邊）／16:9 等比切換">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V5a1 1 0 0 1 1-1h4M15 4h4a1 1 0 0 1 1 1v4M20 15v4a1 1 0 0 1-1 1h-4M9 20H5a1 1 0 0 1-1-1v-4"/></svg>
@@ -1329,6 +1346,7 @@ body.panel-open #yt-panel .panel{display:flex}
     muted: false,
     loop: false,
     shuffle: false,
+    lyrics: true,
     fill: true,           // cover-crop by default: picture fills the frame
     fillDefaultApplied: true, // one-time migration flag, see load()
     savedTime: 0
@@ -1354,7 +1372,8 @@ body.panel-open #yt-panel .panel{display:flex}
     stage: $("stage"), empty: $("emptyState"), sizeBadge: $("sizeBadge"), knobDiag: $("knobDiag"),
     urlInput: $("urlInput"), nowPlaying: $("nowPlaying"), nowTitle: $("nowTitle"),
     playPauseIcon: $("playPauseIcon"), playPauseLabel: $("playPauseLabel"),
-    loopBtn: $("loopBtn"), shuffleBtn: $("shuffleBtn"), fillBtn: $("fillBtn"), fillLabel: $("fillLabel"),
+    loopBtn: $("loopBtn"), shuffleBtn: $("shuffleBtn"), lyricsBtn: $("lyricsBtn"),
+    lyricsBar: $("lyricsBar"), lyrCur: $("lyrCur"), lyrNext: $("lyrNext"), fillBtn: $("fillBtn"), fillLabel: $("fillLabel"),
     shortcuts: $("shortcuts"), editHint: $("editHint"), editShortcutsBtn: $("editShortcutsBtn"),
     queue: $("queue"), queueCount: $("queueCount"), clearQueueBtn: $("clearQueueBtn"),
     toast: $("toast"), errorBanner: $("errorBanner"), errorText: $("errorText"),
@@ -1882,6 +1901,7 @@ body.panel-open #yt-panel .panel{display:flex}
     els.loopBtn.classList.toggle("on", state.loop);
     els.loopBtn.setAttribute("aria-pressed", state.loop ? "true" : "false");
     if(els.shuffleBtn){ els.shuffleBtn.classList.toggle("on", !!state.shuffle); els.shuffleBtn.setAttribute("aria-pressed", state.shuffle ? "true" : "false"); }
+    if(els.lyricsBtn){ els.lyricsBtn.classList.toggle("on", state.lyrics !== false); els.lyricsBtn.setAttribute("aria-pressed", state.lyrics !== false ? "true" : "false"); }
     els.fillBtn.classList.toggle("on", state.fill);
     els.fillBtn.setAttribute("aria-pressed", state.fill ? "true" : "false");
     els.fillLabel.textContent = state.fill ? "等比" : "填滿";
@@ -2120,12 +2140,86 @@ body.panel-open #yt-panel .panel{display:flex}
     });
   };
 
+  /* ---------------- Synced lyrics (LRCLIB) ---------------- */
+  var lyrLines = null;        // [{t:seconds, text}]
+  var lyrForId = null;        // video id lyrics belong to
+  var lyrCache = {};          // videoId -> lines | null
+  var lyrIdx = -1;
+
+  function cleanSongTitle(title){
+    var t = String(title || "");
+    t = t.replace(/[\[【(（][^\]】)）]*[\]】)）]/g, " ");
+    t = t.replace(/official\s*(music\s*)?(video|mv|audio|lyric video)?/gi, " ");
+    t = t.replace(/\b(MV|HD|4K|Lyrics?|Audio)\b/gi, " ");
+    t = t.replace(/官方|完整版|歌詞版|動態歌詞|高音質/g, " ");
+    t = t.replace(/\s+/g, " ").trim();
+    return t;
+  }
+  function parseLrc(lrc){
+    var out = [];
+    String(lrc || "").split("\n").forEach(function(line){
+      var m = line.match(/\[(\d+):(\d+(?:\.\d+)?)\]\s*(.*)/);
+      if(m && m[3].trim()) out.push({ t: (+m[1]) * 60 + (+m[2]), text: m[3].trim() });
+    });
+    out.sort(function(a,b){ return a.t - b.t; });
+    return out.length ? out : null;
+  }
+  function fetchLyrics(videoId, title, duration){
+    if(lyrForId === videoId) return;
+    lyrForId = videoId; lyrLines = null; lyrIdx = -1;
+    renderLyrics(-1);
+    if(!videoId || !title) return;
+    if(videoId in lyrCache){ lyrLines = lyrCache[videoId]; return; }
+    var q = cleanSongTitle(title);
+    if(!q) return;
+    fetch("https://lrclib.net/api/search?q=" + encodeURIComponent(q))
+      .then(function(r){ return r.json(); })
+      .then(function(list){
+        var best = null, bestScore = 1e9;
+        (list || []).forEach(function(x){
+          if(!x.syncedLyrics) return;
+          var score = duration ? Math.abs((x.duration || 0) - duration) : 0;
+          if(score < bestScore){ bestScore = score; best = x; }
+        });
+        var lines = (best && (!duration || bestScore <= 12)) ? parseLrc(best.syncedLyrics) : null;
+        lyrCache[videoId] = lines;
+        if(lyrForId === videoId) lyrLines = lines;
+      })
+      .catch(function(){ lyrCache[videoId] = null; });
+  }
+  function renderLyrics(idx){
+    if(!els.lyricsBar) return;
+    if(state.lyrics === false || !lyrLines || idx < 0){
+      els.lyricsBar.classList.add("hidden"); return;
+    }
+    els.lyrCur.textContent = lyrLines[idx].text;
+    els.lyrNext.textContent = (idx + 1 < lyrLines.length) ? lyrLines[idx + 1].text : "";
+    els.lyricsBar.classList.remove("hidden");
+  }
+  setInterval(function(){
+    if(state.lyrics === false || !lyrLines || !playerReady || !player.getCurrentTime){
+      if(els.lyricsBar) els.lyricsBar.classList.add("hidden");
+      return;
+    }
+    try{
+      var t = player.getCurrentTime() + 0.3;
+      var idx = -1;
+      for(var i = 0; i < lyrLines.length; i++){
+        if(lyrLines[i].t <= t) idx = i; else break;
+      }
+      if(idx !== lyrIdx){ lyrIdx = idx; renderLyrics(idx); }
+    }catch(e){}
+  }, 300);
+
   function refreshVideoMeta(){
     if(!playerReady || !player.getVideoData) return;
     try{
       var data = player.getVideoData();
       if(data && data.title){
         updateNowPlaying(data.title);
+        var dur = 0;
+        try{ dur = player.getDuration() || 0; }catch(e2){}
+        fetchLyrics(data.video_id, data.title, isFinite(dur) ? dur : 0);
         var item = currentItem();
         if(item && item.type === "video" && !item.title){
           item.title = data.title; renderQueue(); save();
@@ -2208,6 +2302,12 @@ body.panel-open #yt-panel .panel{display:flex}
     state.shuffle = !state.shuffle;
     syncOptionButtons(); save();
     toast(state.shuffle ? "隨機播放開啟" : "隨機播放關閉");
+  });
+  if(els.lyricsBtn) els.lyricsBtn.addEventListener("click", function(){
+    state.lyrics = !(state.lyrics !== false);
+    syncOptionButtons(); save();
+    if(state.lyrics === false && els.lyricsBar) els.lyricsBar.classList.add("hidden");
+    toast(state.lyrics ? "歌詞開啟（抓不到的歌不顯示）" : "歌詞關閉");
   });
   els.loopBtn.addEventListener("click", function(){
     state.loop = !state.loop;
